@@ -481,6 +481,7 @@
 .quick-cash { display:flex; flex-wrap:wrap; gap:6px; }
 .quick-cash button { flex:1; padding:8px; border:1px solid var(--border-color); border-radius:8px; background:var(--card-bg); color:var(--text-dark); font-weight:800; }
 .btn-confirmar:disabled { opacity:.55; cursor:wait; }
+ .ventas-card{max-width:540px;max-height:90dvh;padding:18px;gap:10px}.ventas-filtros{display:flex;gap:6px;align-items:center;justify-content:space-between}.ventas-filtros[hidden]{display:none}.ventas-filtros select,.ventas-filtros input{width:100%;min-width:0;padding:9px 4px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-color);color:var(--text-dark);font-size:.78rem}.ventas-filtros label{flex:1;min-width:0;font-size:.75rem;text-align:left}.ventas-total{background:#14532d;color:white;padding:15px;border-radius:14px;font-size:1.65rem;font-weight:900}.ventas-total small{display:block;font-size:.75rem}.ventas-resumen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.ventas-resumen div{color:white;padding:10px 3px;border-radius:10px;font-size:.75rem;overflow-wrap:anywhere}.ventas-resumen strong{display:block;font-size:.9rem}.ventas-bar{display:flex;height:16px;border-radius:10px;overflow:hidden;background:var(--border-color);margin:8px 0}.ventas-card .historial-lista{max-height:280px;min-height:65px}.ventas-card button:disabled{opacity:.45}.ventas-card #paginaTxt{font-size:.75rem}.ventas-card #graficoVentas{font-size:.75rem;color:var(--text-muted)}
 </style>
 </head>
 <body>
@@ -573,19 +574,21 @@
         </div>
     </div>
 
-    <!-- Modal de Historial Sheet -->
     <div class="modal-overlay" id="modalHistorial">
-        <div class="modal-card">
-            <h3>📜 Últimos 10 Cobros</h3>
-            <p>Consulta en vivo de Google Sheets</p>
-            <div id="resumenLocal" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0"></div>
-            <p id="estadoHistorial" role="status"></p>
-            <div class="historial-lista" id="contenedorHistorial">
-                <!-- Se llena dinámicamente -->
-            </div>
-            <button class="modal-btn-secundario" onclick="abrirHistorial()">Actualizar ventas</button>
-            <button class="modal-btn-secundario" onclick="cerrarHistorial()">Cerrar</button>
+      <div class="modal-card ventas-card">
+        <h3>📊 Mis ventas</h3><p>Consulta en vivo · Google Sheets</p>
+        <div class="ventas-filtros">
+          <select id="periodoVentas" onchange="cambiarPeriodo()" aria-label="Periodo"><option value="hoy">Hoy</option><option value="ayer">Ayer</option><option value="semana">Esta semana</option><option value="mes">Este mes</option><option value="todo">Todas las fechas</option><option value="personal">Personalizado</option></select>
+          <select id="metodoVentas" onchange="paginaVentas=1;abrirHistorial()" aria-label="Método"><option value="TODOS">Todos los métodos</option><option>YAPE</option><option>PLIN</option><option>EFECTIVO</option></select>
         </div>
+        <div id="fechasVentas" class="ventas-filtros" hidden><label>Desde<input type="date" id="desdeVentas" onchange="paginaVentas=1;abrirHistorial()"></label><label>Hasta<input type="date" id="hastaVentas" onchange="paginaVentas=1;abrirHistorial()"></label></div>
+        <div id="totalVentas" class="ventas-total">—</div>
+        <div id="resumenLocal" class="ventas-resumen"></div>
+        <div id="graficoVentas"></div><p id="estadoHistorial" role="status"></p>
+        <div class="historial-lista" id="contenedorHistorial"></div>
+        <div class="ventas-filtros"><button id="prevVentas" class="modal-btn-secundario" onclick="moverPagina(-1)" disabled>Anterior</button><span id="paginaTxt">—</span><button id="nextVentas" class="modal-btn-secundario" onclick="moverPagina(1)" disabled>Siguiente</button></div>
+        <button class="modal-btn" onclick="abrirHistorial()">Actualizar ventas</button><button class="modal-btn-secundario" onclick="cerrarHistorial()">Cerrar</button>
+      </div>
     </div>
 
     <script>
@@ -749,42 +752,48 @@
             const copia={...v, confirmado:true};
             localStorage.setItem('pos_historial',JSON.stringify([copia,...a.filter(x=>x.id!==v.id)].slice(0,10)));
         }
-        let consultaVentas=0;
-        async function abrirHistorial() {
-            const turno=++consultaVentas;
-            const modal=document.getElementById('modalHistorial'), lista=document.getElementById('contenedorHistorial'), resumen=document.getElementById('resumenLocal'), estado=document.getElementById('estadoHistorial');
-            modal.classList.add('show'); lista.replaceChildren(); resumen.replaceChildren(); estado.textContent='Consultando Google Sheets…';
-            const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
-            try {
-                const response=await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?accion=ventas&t="+Date.now(),{signal:controller.signal,cache:'no-store'});
-                if(!response.ok) throw Error('HTTP '+response.status);
-                const data=await response.json();
-                if(data.status!=='success'||!Array.isArray(data.ventas)||!data.totales) throw Error(data.message||'Respuesta inválida');
-                if(turno!==consultaVentas||!modal.classList.contains('show')) return;
-                const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'};
-                for(const m of Object.keys(colores)) {
-                    const card=document.createElement('div'); card.style.cssText='background:'+colores[m]+';color:white;border-radius:10px;padding:8px 3px;font-size:.75rem;font-weight:800;overflow-wrap:anywhere';
-                    card.textContent=m+' · S/ '+(data.totales[m]/100).toFixed(2); resumen.append(card);
-                }
-                const total=Object.values(data.totales).reduce((a,b)=>a+b,0)/100;
-                estado.textContent='Total en Sheet: S/ '+total.toFixed(2)+' · '+data.cantidad+' ventas. Pendientes locales: '+cola().length+'. Actualizado: '+new Date().toLocaleTimeString('es-PE');
-                for(const v of data.ventas) {
-                    const fila=document.createElement('div'); fila.className='historial-item';
-                    const info=document.createElement('div'); info.className='info';
-                    const titulo=document.createElement('strong'); titulo.textContent=v.metodo+' · '+v.fecha;
-                    const nota=document.createElement('span'); nota.textContent='Registrado en Sheet';
-                    const monto=document.createElement('span'); monto.className='monto'; monto.style.whiteSpace='nowrap'; monto.textContent='S/ '+Number(v.monto).toFixed(2);
-                    info.append(titulo,nota); fila.append(info,monto); lista.append(fila);
-                }
-                if(!data.ventas.length) lista.textContent='No hay ventas registradas en Google Sheets.';
-            } catch(e) { if(turno===consultaVentas) { resumen.replaceChildren(); lista.replaceChildren(); estado.textContent='No se pudo consultar Sheet: '+e.message+'. Pulsa Actualizar ventas. Los cobros siguen disponibles.'; } }
-            finally { clearTimeout(timer); }
+        let consultaVentas=0, paginaVentas=1, paginasVentas=1, consultaActiva=null;
+        const elV=id=>document.getElementById(id);
+        const dineroV=n=>'S/ '+(n/100).toFixed(2);
+        function rangoVentas(){
+          const p=elV('periodoVentas').value;
+          const partes=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const valor=t=>Number(partes.find(x=>x.type===t).value); const hoy=new Date(Date.UTC(valor('year'),valor('month')-1,valor('day')));
+          const fmt=d=>d.toISOString().slice(0,10), fin=fmt(hoy);
+          if(p==='todo')return ['',''];
+          if(p==='personal')return [elV('desdeVentas').value,elV('hastaVentas').value];
+          if(p==='ayer'){hoy.setUTCDate(hoy.getUTCDate()-1);return [fmt(hoy),fmt(hoy)];}
+          if(p==='semana')hoy.setUTCDate(hoy.getUTCDate()-((hoy.getUTCDay()+6)%7));
+          if(p==='mes')hoy.setUTCDate(1);
+          return [fmt(hoy),fin];
         }
-        setInterval(()=>{if(document.getElementById('modalHistorial').classList.contains('show')) abrirHistorial();},30000);
-
-        function cerrarHistorial() {
-            ++consultaVentas; document.getElementById('modalHistorial').classList.remove('show');
+        function cambiarPeriodo(){elV('fechasVentas').hidden=elV('periodoVentas').value!=='personal';paginaVentas=1;abrirHistorial();}
+        function moverPagina(n){paginaVentas=Math.max(1,Math.min(paginasVentas,paginaVentas+n));abrirHistorial();}
+        async function abrirHistorial(){
+          const turno=++consultaVentas, modal=elV('modalHistorial'), lista=elV('contenedorHistorial'), resumen=elV('resumenLocal'), estado=elV('estadoHistorial');
+          if(consultaActiva)consultaActiva.abort();
+          modal.classList.add('show');lista.replaceChildren();resumen.replaceChildren();elV('graficoVentas').replaceChildren();elV('totalVentas').textContent='—';elV('paginaTxt').textContent='—';elV('prevVentas').disabled=elV('nextVentas').disabled=true;estado.textContent='Consultando Google Sheets…';
+          const controller=new AbortController();consultaActiva=controller;const timer=setTimeout(()=>controller.abort(),20000);
+          try{
+            const [desde,hasta]=rangoVentas();if(elV('periodoVentas').value==='personal'&&(!desde||!hasta||desde>hasta))throw Error('Selecciona un rango válido');
+            const q=new URLSearchParams({accion:'ventas',v:'11',desde,hasta,metodo:elV('metodoVentas').value,pagina:String(paginaVentas),t:String(Date.now())});
+            const response=await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?"+q,{signal:controller.signal,cache:'no-store'});
+            if(!response.ok)throw Error('HTTP '+response.status);const d=await response.json();
+            if(d.status!=='success')throw Error(d.message||'Respuesta inválida');if(d.version!==11)throw Error('Actualiza primero Código.gs a V11');
+            if(turno!==consultaVentas||!modal.classList.contains('show'))return;
+            const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'}, total=Object.keys(colores).reduce((a,m)=>a+d.totales[m],0);
+            elV('totalVentas').textContent=dineroV(total);const sub=document.createElement('small');sub.textContent='TOTAL DEL PERIODO · '+d.cantidad+' cobros';elV('totalVentas').append(sub);
+            const bar=document.createElement('div');bar.className='ventas-bar';const leyenda=[];
+            for(const m of Object.keys(colores)){const card=document.createElement('div');card.style.background=colores[m];card.textContent=m;const val=document.createElement('strong');val.textContent=dineroV(d.totales[m]);card.append(val);resumen.append(card);const pct=total?100*d.totales[m]/total:0;const seg=document.createElement('div');seg.style.width=pct+'%';seg.style.background=colores[m];bar.append(seg);leyenda.push(m+' '+pct.toFixed(1)+'%');}
+            elV('graficoVentas').textContent='Distribución de ingresos';elV('graficoVentas').append(bar,document.createTextNode(leyenda.join(' · ')));
+            estado.textContent='Pendientes locales: '+cola().length+' · Actualizado: '+new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima'})+(d.omitidas?' · Filas inválidas: '+d.omitidas:'');
+            for(const v of d.ventas){const fila=document.createElement('div');fila.className='historial-item';const info=document.createElement('div');info.className='info';const titulo=document.createElement('strong');titulo.textContent=v.metodo+' · '+v.fecha;const monto=document.createElement('span');monto.className='monto';monto.style.whiteSpace='nowrap';monto.textContent=dineroV(Math.round(v.monto*100));info.append(titulo);fila.append(info,monto);lista.append(fila);}
+            if(!d.ventas.length)lista.textContent='No hay ventas para este periodo y método.';
+            paginaVentas=d.pagina;paginasVentas=d.paginas;elV('paginaTxt').textContent=paginaVentas+' / '+paginasVentas;elV('prevVentas').disabled=paginaVentas<=1;elV('nextVentas').disabled=paginaVentas>=paginasVentas;
+          }catch(e){if(turno===consultaVentas){estado.textContent='No se pudo consultar: '+e.message+'. Puedes seguir cobrando.';}}
+          finally{clearTimeout(timer);if(consultaActiva===controller)consultaActiva=null;}
         }
+        setInterval(()=>{if(elV('modalHistorial').classList.contains('show')&&!consultaActiva)abrirHistorial();},30000);
+        function cerrarHistorial(){++consultaVentas;if(consultaActiva)consultaActiva.abort();elV('modalHistorial').classList.remove('show');}
 
         function enviarWhatsApp() {
             if (enviando || !transaccionActualInfo.id) return;
