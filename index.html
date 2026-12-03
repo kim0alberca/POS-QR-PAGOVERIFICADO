@@ -577,7 +577,7 @@
     <div class="modal-overlay" id="modalHistorial">
         <div class="modal-card">
             <h3>📜 Últimos 10 Cobros</h3>
-            <p>Registro local de la sesión actual</p>
+            <p>Consulta privada en el panel de ingresos</p>
             <div class="historial-lista" id="contenedorHistorial">
                 <!-- Se llena dinámicamente -->
             </div>
@@ -596,7 +596,7 @@
         function actualizarCola() { const a=cola(); document.getElementById('colaBtn').textContent='Pendientes: '+a.length+' · Sincronizar'; }
         function agregarCola(v) { const a=cola(); if(!a.some(x=>x.id===v.id)) a.push(v); guardarCola(a); }
         function migrarPendiente() { const v=JSON.parse(localStorage.getItem('pos_pendiente_v4')||'null'); if(v) { agregarCola(v); localStorage.removeItem('pos_pendiente_v4'); } }
-        async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); guardarHistorialLocal(v); guardarCola(cola().filter(x=>x.id!==v.id)); }
+        async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); guardarCola(cola().filter(x=>x.id!==v.id)); }
         async function sincronizar() {
             if(sincronizando||enviando||ventaBloqueada) return;
             sincronizando=true; const el=document.getElementById('colaEstado');
@@ -740,32 +740,8 @@
             } finally { enviando=false; next.disabled=false; wa.disabled=false; }
         }
 
-        function guardarHistorialLocal(venta) {
-            let historial = JSON.parse(localStorage.getItem('pos_historial')) || [];
-            if (historial.some(x=>x.id && x.id===venta.id)) return;
-            historial.unshift(venta); // Agregar al inicio
-            if (historial.length > 10) historial.pop(); // Mantener solo los últimos 10
-            localStorage.setItem('pos_historial', JSON.stringify(historial));
-        }
-
         function abrirHistorial() {
-            const contenedor = document.getElementById('contenedorHistorial');
-            let historial = JSON.parse(localStorage.getItem('pos_historial')) || [];
-            
-            if (historial.length === 0) {
-                contenedor.innerHTML = `<p style="text-align:center; padding:15px;">No hay cobros registrados aún en esta sesión.</p>`;
-            } else {
-                contenedor.innerHTML = historial.map(item => `
-                    <div class="historial-item">
-                        <div class="info">
-                            <span style="font-weight: 800;">${item.metodo} - ${item.hora}</span>
-                            <span style="font-size: 0.7rem; color: var(--text-muted);">${item.detalle}</span>
-                        </div>
-                        <span class="monto">S/ ${item.monto.toFixed(2)}</span>
-                    </div>
-                `).join('');
-            }
-            document.getElementById('modalHistorial').classList.add('show');
+            window.open('https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbwVXfglT8Rhqj228tjEFyZqj46tPxG0Uxtwc5HIwMw-8PgXAq8ADvZtOBApwqbiLyb7jg%2Fexec', '_blank', 'noopener,noreferrer');
         }
 
         function cerrarHistorial() {
