@@ -494,12 +494,12 @@
             <div class="header-acciones">
                 <button class="btn-historial" onclick="abrirHistorial()">📜</button>
                 <button class="btn-theme" onclick="alternarTema()">🌙</button>
-                <button class="btn-admin-ingresos" onclick="consultarIngresos()">📊 Sheet</button>
+                <button class="btn-admin-ingresos" onclick="abrirHistorial()">📊 Ventas</button>
                 <div class="timer" id="timer">⏱️ 05:00</div>
             </div>
         </div>
 
-        <a href="https://script.google.com/macros/s/AKfycbwVXfglT8Rhqj228tjEFyZqj46tPxG0Uxtwc5HIwMw-8PgXAq8ADvZtOBApwqbiLyb7jg/exec" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;border-radius:12px;background:#15803d;color:#fff;font-size:.9rem;font-weight:800;text-decoration:none;">&#128202; Panel de ingresos &#8599;</a>
+        <button class="modal-btn" style="margin:0;background:#15803d" onclick="abrirHistorial()">📊 Ver mis ventas</button>
 
         <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
         <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
@@ -577,7 +577,9 @@
     <div class="modal-overlay" id="modalHistorial">
         <div class="modal-card">
             <h3>📜 Últimos 10 Cobros</h3>
-            <p>Consulta privada en el panel de ingresos</p>
+            <p>Historial de este dispositivo · no es una consulta en vivo de Sheet</p>
+            <div id="resumenLocal" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0"></div>
+            <p id="estadoHistorial" role="status"></p>
             <div class="historial-lista" id="contenedorHistorial">
                 <!-- Se llena dinámicamente -->
             </div>
@@ -596,13 +598,13 @@
         function actualizarCola() { const a=cola(); document.getElementById('colaBtn').textContent='Pendientes: '+a.length+' · Sincronizar'; }
         function agregarCola(v) { const a=cola(); if(!a.some(x=>x.id===v.id)) a.push(v); guardarCola(a); }
         function migrarPendiente() { const v=JSON.parse(localStorage.getItem('pos_pendiente_v4')||'null'); if(v) { agregarCola(v); localStorage.removeItem('pos_pendiente_v4'); } }
-        async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); guardarCola(cola().filter(x=>x.id!==v.id)); }
+        async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); try { guardarHistorialLocal(v); } catch(e) { console.warn("Historial local no disponible",e); } guardarCola(cola().filter(x=>x.id!==v.id)); }
         async function sincronizar() {
             if(sincronizando||enviando||ventaBloqueada) return;
             sincronizando=true; const el=document.getElementById('colaEstado');
             try { migrarPendiente(); for(const v of cola()) { try { await enviarConfirmado(v); } catch(e) { el.textContent='Pendiente en Sheet: '+e.message; return; } } el.textContent='Sin ventas pendientes.'; }
             catch(e) { el.textContent='No se pudo leer o guardar la cola: '+e.message; }
-            finally { sincronizando=false; }
+            finally { sincronizando=false; if(document.getElementById("modalHistorial").classList.contains("show")) abrirHistorial(); }
         }
         window.addEventListener('online',sincronizar);
         let metodoActual = 'yape';
@@ -740,8 +742,37 @@
             } finally { enviando=false; next.disabled=false; wa.disabled=false; }
         }
 
+        function guardarHistorialLocal(v) {
+            const a=JSON.parse(localStorage.getItem('pos_historial')||'[]');
+            if(!Array.isArray(a)) throw Error('Historial inválido');
+            const copia={...v, confirmado:true};
+            localStorage.setItem('pos_historial',JSON.stringify([copia,...a.filter(x=>x.id!==v.id)].slice(0,10)));
+        }
         function abrirHistorial() {
-            window.open('https://script.google.com/macros/s/AKfycbwVXfglT8Rhqj228tjEFyZqj46tPxG0Uxtwc5HIwMw-8PgXAq8ADvZtOBApwqbiLyb7jg/exec', '_blank', 'noopener,noreferrer');
+            const modal=document.getElementById('modalHistorial'), lista=document.getElementById('contenedorHistorial'), resumen=document.getElementById('resumenLocal'), estado=document.getElementById('estadoHistorial');
+            modal.classList.add('show'); lista.replaceChildren(); resumen.replaceChildren(); estado.textContent='';
+            try {
+                const pendientes=cola(); const ids=new Set(pendientes.map(v=>v.id));
+                const a=JSON.parse(localStorage.getItem('pos_historial')||'[]');
+                if(!Array.isArray(a)) throw Error('Historial inválido');
+                const ventas=a.filter(v=>!ids.has(v.id)&&Number.isFinite(Number(v.monto))&&Number(v.monto)>0).slice(0,10);
+                const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'};
+                for(const m of Object.keys(colores)) {
+                    const total=ventas.filter(v=>v.metodo===m).reduce((n,v)=>n+Math.round(Number(v.monto)*100),0)/100;
+                    const card=document.createElement('div'); card.style.cssText='background:'+colores[m]+';color:white;border-radius:10px;padding:8px 3px;font-size:.75rem;font-weight:800;overflow-wrap:anywhere';
+                    card.textContent=m+' · S/ '+total.toFixed(2); resumen.append(card);
+                }
+                estado.textContent='Totales de los últimos '+ventas.length+' cobros locales. Pendientes: '+pendientes.length+'.';
+                for(const [v,pendiente] of [...pendientes.map(v=>[v,true]),...ventas.map(v=>[v,false])]) {
+                    const fila=document.createElement('div'); fila.className='historial-item';
+                    const info=document.createElement('div'); info.className='info';
+                    const titulo=document.createElement('strong'); titulo.textContent=String(v.metodo)+' · '+String(v.fecha||'')+' '+String(v.hora||'');
+                    const nota=document.createElement('span'); nota.style.fontSize='.7rem'; nota.textContent=pendiente?'Pendiente de sincronizar':v.confirmado?'Confirmado al registrar':'Historial anterior · sin verificar actualmente';
+                    const monto=document.createElement('span'); monto.className='monto'; monto.style.whiteSpace='nowrap'; monto.textContent='S/ '+Number(v.monto).toFixed(2);
+                    info.append(titulo,nota); fila.append(info,monto); lista.append(fila);
+                }
+                if(!lista.children.length) lista.textContent='Aún no hay cobros en el historial de este dispositivo.';
+            } catch(e) { estado.textContent='No se pudo leer el historial local. No borres los datos del navegador.'; }
         }
 
         function cerrarHistorial() {
@@ -763,15 +794,6 @@
                 if (!response.ok) throw new Error('HTTP '+response.status);
                 return await response.json();
             } finally { clearTimeout(timer); }
-        }
-
-        function consultarIngresos() {
-            const urlWebScript = "https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec";
-            if (urlWebScript.includes("PEGUE_AQUI")) {
-                alert("Configura tu enlace de Apps Script primero.");
-                return;
-            }
-            window.open("https://docs.google.com/spreadsheets/d/1_mH6HO6G-vE3mbK7xNqDuUxLhiVXC_2Yo3_xSQBrTZk/edit", "_blank");
         }
 
         function cerrarModal() {
