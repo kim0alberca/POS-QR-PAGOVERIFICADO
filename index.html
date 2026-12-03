@@ -644,10 +644,10 @@
         async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); try { guardarHistorialLocal(v); } catch(e) { console.warn("Historial local no disponible",e); } guardarCola(cola().filter(x=>x.id!==v.id)); }
         async function sincronizar() {
             if(sincronizando||enviando||ventaBloqueada) return;
-            sincronizando=true; const el=document.getElementById('colaEstado');
-            try { migrarPendiente(); for(const v of cola()) { try { await enviarConfirmado(v); } catch(e) { el.textContent='Pendiente en Sheet: '+e.message; return; } } el.textContent='Sin ventas pendientes.'; }
+            let huboPendientes=false; sincronizando=true; const el=document.getElementById('colaEstado');
+            try { migrarPendiente(); huboPendientes=cola().length>0; for(const v of cola()) { try { await enviarConfirmado(v); } catch(e) { el.textContent='Pendiente en Sheet: '+e.message; return; } } el.textContent='Sin ventas pendientes.'; }
             catch(e) { el.textContent='No se pudo leer o guardar la cola: '+e.message; }
-            finally { sincronizando=false; if(document.getElementById("modalHistorial").classList.contains("show")) abrirHistorial(); }
+            finally { sincronizando=false; if(document.getElementById("modalHistorial").classList.contains("show")&&!consultaActiva&&huboPendientes) abrirHistorial(); }
         }
         window.addEventListener('online',sincronizar);
         let metodoActual = 'yape';
@@ -808,18 +808,29 @@
         }
         function cambiarPeriodo(){elV('fechasVentas').hidden=elV('periodoVentas').value!=='personal';paginaVentas=1;abrirHistorial();}
         function moverPagina(n){paginaVentas=Math.max(1,Math.min(paginasVentas,paginaVentas+n));abrirHistorial();}
+        let ultimaConsultaVentas="", ultimaRespuestaVentas=null;
         async function abrirHistorial(){
-          const turno=++consultaVentas, modal=elV('modalHistorial'), lista=elV('contenedorHistorial'), resumen=elV('resumenLocal'), estado=elV('estadoHistorial');
+          const modal=elV('modalHistorial'), lista=elV('contenedorHistorial'), resumen=elV('resumenLocal'), estado=elV('estadoHistorial');
+          modal.classList.add('show');
+          const [desde,hasta]=rangoVentas();
+          const clave=JSON.stringify([desde,hasta,elV('metodoVentas').value,paginaVentas]);
+          if(consultaActiva && ultimaConsultaVentas===clave)return;
+          const turno=++consultaVentas;
           if(consultaActiva)consultaActiva.abort();
-          modal.classList.add('show');lista.replaceChildren();resumen.replaceChildren();elV('graficoVentas').replaceChildren();elV('totalVentas').textContent='—';elV('paginaTxt').textContent='—';elV('prevVentas').disabled=elV('nextVentas').disabled=true;estado.textContent='Consultando Google Sheets…';
+          ultimaConsultaVentas=clave;
+          const conservar=ultimaRespuestaVentas===clave;
+          if(!conservar){lista.replaceChildren();resumen.replaceChildren();elV('graficoVentas').replaceChildren();elV('totalVentas').textContent='—';elV('paginaTxt').textContent='—';}
+          elV('prevVentas').disabled=elV('nextVentas').disabled=true;
+          estado.textContent=conservar?'Actualizando Sheet… (datos de la última consulta)':'Consultando Google Sheets…';
           const controller=new AbortController();consultaActiva=controller;const timer=setTimeout(()=>controller.abort(),20000);
           try{
-            const [desde,hasta]=rangoVentas();if(elV('periodoVentas').value==='personal'&&(!desde||!hasta||desde>hasta))throw Error('Selecciona un rango válido');
+            if(elV('periodoVentas').value==='personal'&&(!desde||!hasta||desde>hasta))throw Error('Selecciona un rango válido');
             const q=new URLSearchParams({accion:'ventas',v:'11',desde,hasta,metodo:elV('metodoVentas').value,pagina:String(paginaVentas),t:String(Date.now())});
             const response=await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?"+q,{signal:controller.signal,cache:'no-store'});
             if(!response.ok)throw Error('HTTP '+response.status);const d=await response.json();
-            if(d.status!=='success')throw Error(d.message||'Respuesta inválida');if(d.version!==11)throw Error('Actualiza primero Código.gs a V11');
+            if(d.status!=='success'||d.version!==11||!d.totales||!Array.isArray(d.ventas))throw Error(d.message||'Respuesta inválida');
             if(turno!==consultaVentas||!modal.classList.contains('show'))return;
+            lista.replaceChildren();resumen.replaceChildren();elV('graficoVentas').replaceChildren();ultimaRespuestaVentas=clave;
             const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'}, total=Object.keys(colores).reduce((a,m)=>a+d.totales[m],0);
             elV('totalVentas').textContent=dineroV(total);const sub=document.createElement('small');sub.textContent='TOTAL DEL PERIODO · '+d.cantidad+' cobros';elV('totalVentas').append(sub);
             const bar=document.createElement('div');bar.className='ventas-bar';const leyenda=[];
@@ -829,11 +840,11 @@
             for(const v of d.ventas){const fila=document.createElement('div');fila.className='historial-item';const info=document.createElement('div');info.className='info';const titulo=document.createElement('strong');titulo.textContent=v.metodo+' · '+v.fecha;const monto=document.createElement('span');monto.className='monto';monto.style.whiteSpace='nowrap';monto.textContent=dineroV(Math.round(v.monto*100));info.append(titulo);fila.append(info,monto);lista.append(fila);}
             if(!d.ventas.length)lista.textContent='No hay ventas para este periodo y método.';
             paginaVentas=d.pagina;paginasVentas=d.paginas;elV('paginaTxt').textContent=paginaVentas+' / '+paginasVentas;elV('prevVentas').disabled=paginaVentas<=1;elV('nextVentas').disabled=paginaVentas>=paginasVentas;
-          }catch(e){if(turno===consultaVentas){estado.textContent='No se pudo consultar: '+e.message+'. Puedes seguir cobrando.';}}
+          }catch(e){if(turno===consultaVentas){estado.textContent=(e.name==='AbortError'?'Sheet tardó más de 20 segundos. Pulsa Actualizar ventas.':'No se pudo consultar: '+e.message)+(conservar?' · Datos anteriores, no actualizados.':'')+' Puedes seguir cobrando.';}}
           finally{clearTimeout(timer);if(consultaActiva===controller)consultaActiva=null;}
         }
-        setInterval(()=>{if(elV('modalHistorial').classList.contains('show')&&!consultaActiva)abrirHistorial();},30000);
-        function cerrarHistorial(){++consultaVentas;if(consultaActiva)consultaActiva.abort();elV('modalHistorial').classList.remove('show');}
+        setInterval(()=>{if(elV('modalHistorial').classList.contains('show')&&!consultaActiva&&!sincronizando&&!document.hidden)abrirHistorial();},60000);
+        function cerrarHistorial(){++consultaVentas;if(consultaActiva)consultaActiva.abort();consultaActiva=null;elV('modalHistorial').classList.remove('show');}
 
         function enviarWhatsApp() {
             if (enviando || !transaccionActualInfo.id) return;
