@@ -502,6 +502,7 @@
 
         <button class="modal-btn" style="margin:0;background:#15803d" onclick="abrirHistorial()">📊 Ver mis ventas</button>
 
+        <button class="modal-btn-secundario" style="margin:0" onclick="abrirCaja()">💵 Caja del día</button>
         <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
         <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
         <div class="monto-section">
@@ -591,6 +592,21 @@
       </div>
     </div>
 
+    <div class="modal-overlay" id="modalCaja">
+      <div class="modal-card ventas-card">
+        <h3>💵 Caja del día</h3><p id="cajaDia"></p>
+        <p style="font-size:.8rem">Saldo inicial guardado en este dispositivo. Ventas del día consultadas en Sheet.</p>
+        <label for="cajaInicial">Saldo inicial (S/)</label>
+        <input id="cajaInicial" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" style="padding:12px;border:1px solid var(--border-color);border-radius:10px;width:100%;background:var(--bg-color);color:var(--text-dark)">
+        <button class="modal-btn" onclick="guardarApertura()">Guardar saldo inicial</button>
+        <div class="ventas-total" id="cajaEsperado">—</div>
+        <div class="ventas-resumen" id="cajaResumen"></div>
+        <p id="cajaEstado" role="status"></p>
+        <p style="font-size:.75rem">Estimación: saldo inicial + efectivo de todo el día. No incluye retiros, gastos ni otros ingresos. Registra el saldo antes del primer cobro.</p>
+        <button class="modal-btn-secundario" onclick="consultarCajaDia()">Actualizar caja</button>
+        <button class="modal-btn-secundario" onclick="cerrarCaja()">Cerrar</button>
+      </div>
+    </div>
     <script>
         let ventaBloqueada = false;
         let enviando = false;
@@ -835,6 +851,15 @@
                 document.getElementById('timer').innerText = `⏱️ ${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
             }
         }, 1000);
+
+        let cajaDiaActual='', cajaPeticion=0, cajaAbort=null;
+        const cajaFechaHoy=()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(x=>x.type===k).value).join('-');};
+        const cajaClave=()=> 'pos_apertura_diaria_v12_'+cajaDiaActual;
+        function leerApertura(){const x=localStorage.getItem(cajaClave());if(x===null)return null;const n=Number(x);if(!Number.isSafeInteger(n)||n<0)throw Error('Saldo local inválido');return n;}
+        function abrirCaja(){cajaDiaActual=cajaFechaHoy();elV('modalCaja').classList.add('show');elV('cajaDia').textContent=cajaDiaActual+' · Hora de Lima';try{const n=leerApertura();elV('cajaInicial').value=n===null?'':(n/100).toFixed(2);}catch(e){elV('cajaInicial').value='';}consultarCajaDia();}
+        function guardarApertura(){try{if(cajaFechaHoy()!==cajaDiaActual){abrirCaja();throw Error('Cambió el día; vuelve a ingresar el saldo');}const x=elV('cajaInicial').value.trim(), n=Number(x);if(!/^\d+(?:\.\d{1,2})?$/.test(x)||!Number.isFinite(n)||n<0||n>10000000)throw Error('Ingresa un saldo válido con hasta dos decimales');const anterior=leerApertura();if(anterior!==null&&anterior!==Math.round(n*100)&&!confirm('¿Cambiar el saldo inicial de hoy?'))return;localStorage.setItem(cajaClave(),String(Math.round(n*100)));consultarCajaDia();}catch(e){elV('cajaEstado').textContent=e.message;}}
+        async function consultarCajaDia(){if(cajaFechaHoy()!==cajaDiaActual){abrirCaja();return;}const turno=++cajaPeticion;if(cajaAbort)cajaAbort.abort();const c=new AbortController();cajaAbort=c;const timer=setTimeout(()=>c.abort(),20000);elV('cajaEsperado').textContent='—';elV('cajaResumen').replaceChildren();elV('cajaEstado').textContent='Consultando Sheet…';try{const q=new URLSearchParams({accion:'ventas',v:'11',desde:cajaDiaActual,hasta:cajaDiaActual,metodo:'TODOS',pagina:'1',t:String(Date.now())});const r=await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?"+q,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();if(d.status!=='success'||d.version!==11||!d.totales)throw Error(d.message||'Respuesta inválida');if(turno!==cajaPeticion)return;const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'};for(const m of Object.keys(colores)){if(!Number.isSafeInteger(d.totales[m])||d.totales[m]<0)throw Error('Total inválido');const b=document.createElement('div');b.style.background=colores[m];b.textContent=m;const v=document.createElement('strong');v.textContent=dineroV(d.totales[m]);b.append(v);elV('cajaResumen').append(b);}const inicial=leerApertura(), pendientes=cola().length;elV('cajaEsperado').textContent=inicial===null?'Sin saldo inicial':dineroV(inicial+d.totales.EFECTIVO);const sub=document.createElement('small');sub.textContent='EFECTIVO ESTIMADO EN CAJA';elV('cajaEsperado').append(sub);elV('cajaEstado').textContent=(inicial===null?'Guarda el saldo inicial. ':'Saldo inicial: '+dineroV(inicial)+' · ')+d.cantidad+' cobros · Pendientes locales: '+pendientes+(d.omitidas?' · Filas omitidas: '+d.omitidas:'')+((pendientes||d.omitidas)?' · Estimación incompleta.':'')+' · Actualizado: '+new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima'});}catch(e){if(turno===cajaPeticion){elV('cajaEsperado').textContent='—';elV('cajaResumen').replaceChildren();elV('cajaEstado').textContent='No se pudo consultar caja: '+e.message+'. Puedes seguir cobrando.';}}finally{clearTimeout(timer);if(cajaAbort===c)cajaAbort=null;}}
+        function cerrarCaja(){++cajaPeticion;if(cajaAbort)cajaAbort.abort();elV('modalCaja').classList.remove('show');}
     </script>
 </body>
 </html>
