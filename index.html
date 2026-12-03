@@ -244,8 +244,8 @@
             background: #ffffff;
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.08);
-            width: 175px;
-            height: 175px;
+            width: min(100%, 300px);
+            aspect-ratio: 1;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -253,8 +253,8 @@
         }
 
         .qr-img-container img {
-            width: 160px;
-            height: 160px;
+            width: 100%;
+            height: 100%;
             object-fit: contain;
             border-radius: 6px;
         }
@@ -501,6 +501,8 @@
 
         <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbwVXfglT8Rhqj228tjEFyZqj46tPxG0Uxtwc5HIwMw-8PgXAq8ADvZtOBApwqbiLyb7jg%2Fexec" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;border-radius:12px;background:#15803d;color:#fff;font-size:.9rem;font-weight:800;text-decoration:none;">&#128202; Panel de ingresos &#8599;</a>
 
+        <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
+        <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
         <div class="monto-section">
             <div class="monto-label">Total a Cobrar</div>
             <div class="monto-input-wrapper">
@@ -560,7 +562,7 @@
     <!-- Modal de Éxito y WhatsApp -->
     <div class="modal-overlay" id="modalExito">
         <div class="modal-card">
-            <div class="modal-icon">✅</div>
+            <div class="modal-icon" id="registroIcono">⏳</div>
             <h3 id="estadoRegistro">Verificando registro</h3>
             <p id="modalDetalle">Esperando confirmación de Google Sheets.</p>
             <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()" disabled>
@@ -587,6 +589,22 @@
         let ventaBloqueada = false;
         let enviando = false;
         let guardado = false;
+        let sincronizando = false;
+        const colaKey = 'pos_cola_v53';
+        function cola() { const a=JSON.parse(localStorage.getItem(colaKey)||'[]'); if(!Array.isArray(a)) throw Error('Cola inválida'); return a; }
+        function guardarCola(a) { localStorage.setItem(colaKey,JSON.stringify(a)); actualizarCola(); }
+        function actualizarCola() { const a=cola(); document.getElementById('colaBtn').textContent='Pendientes: '+a.length+' · Sincronizar'; }
+        function agregarCola(v) { const a=cola(); if(!a.some(x=>x.id===v.id)) a.push(v); guardarCola(a); }
+        function migrarPendiente() { const v=JSON.parse(localStorage.getItem('pos_pendiente_v4')||'null'); if(v) { agregarCola(v); localStorage.removeItem('pos_pendiente_v4'); } }
+        async function enviarConfirmado(v) { const r=await enviarAlGoogleSheet(v); if(r.status!=='success'||r.id!==v.id) throw Error(r.message||'Respuesta no confirmada'); guardarHistorialLocal(v); guardarCola(cola().filter(x=>x.id!==v.id)); }
+        async function sincronizar() {
+            if(sincronizando||enviando||ventaBloqueada) return;
+            sincronizando=true; const el=document.getElementById('colaEstado');
+            try { migrarPendiente(); for(const v of cola()) { try { await enviarConfirmado(v); } catch(e) { el.textContent='Pendiente en Sheet: '+e.message; return; } } el.textContent='Sin ventas pendientes.'; }
+            catch(e) { el.textContent='No se pudo leer o guardar la cola: '+e.message; }
+            finally { sincronizando=false; }
+        }
+        window.addEventListener('online',sincronizar);
         let metodoActual = 'yape';
         let transaccionActualInfo = { monto: 0, metodo: '', detalle: '' };
 
@@ -595,7 +613,7 @@
             document.getElementById('pagoCliente').value = "0.00";
             calcularVuelto();
             
-            try { const pendiente = JSON.parse(localStorage.getItem("pos_pendiente_v4")); if (pendiente) { transaccionActualInfo = pendiente; ventaBloqueada = true; document.querySelector(".btn-confirmar").disabled = true; document.getElementById("modalExito").classList.add("show"); procesarRegistro(); } } catch(e) { alert("No se pudo recuperar el registro pendiente. Revisa Google Sheets."); }
+            try { migrarPendiente(); actualizarCola(); sincronizar(); } catch(e) { alert('No se pudo recuperar el registro pendiente. No borres los datos.'); }
             // Cargar preferencia de tema guardada
             if (localStorage.getItem('theme') === 'dark') {
                 document.body.classList.add('dark-mode');
@@ -696,7 +714,7 @@
                 hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             };
 
-            try { localStorage.setItem('pos_pendiente_v4', JSON.stringify(transaccionActualInfo)); }
+            try { migrarPendiente(); agregarCola(transaccionActualInfo); }
             catch(e) { ventaBloqueada=false; document.querySelector('.btn-confirmar').disabled=false; alert('No se pudo guardar el pendiente local. No se envió el cobro.'); return; }
             modal.classList.add('show');
             procesarRegistro();
@@ -708,17 +726,18 @@
             const titulo=document.getElementById('estadoRegistro'), detalle=document.getElementById('modalDetalle');
             const retry=document.getElementById('reintentarRegistro'), next=document.querySelector('#modalExito .modal-btn'), wa=document.querySelector('#modalExito .modal-btn-whatsapp');
             retry.hidden=true; next.disabled=true; wa.disabled=true;
-            detalle.innerText = `Operación ${transaccionActualInfo.id} · S/ ${Number(transaccionActualInfo.monto).toFixed(2)}`;
-            titulo.innerText='Guardando pago…'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. Esperando confirmación de Google Sheets.`;
+            document.getElementById('registroIcono').textContent='⏳';
+            titulo.innerText='Guardando pago…'; detalle.innerText='Pago recibido. Verificando registro en Sheet.';
             try {
-                const result=await enviarAlGoogleSheet(transaccionActualInfo);
-                if(result.status!=='success' || result.id!==transaccionActualInfo.id) throw new Error('Respuesta no confirmada');
+                if(sincronizando) throw Error("Sincronización en curso; reintenta después");
+                await enviarConfirmado(transaccionActualInfo);
                 guardado=true;
-                try { guardarHistorialLocal(transaccionActualInfo); localStorage.removeItem('pos_pendiente_v4'); } catch(e) { console.error(e); }
-                titulo.innerText='¡Pago registrado!'; detalle.innerText=`Google Sheets confirmó S/ ${Number(transaccionActualInfo.monto).toFixed(2)} vía ${transaccionActualInfo.metodo}.`; next.disabled=false; wa.disabled=false;
+                document.getElementById('registroIcono').textContent='✅';
+                titulo.innerText='¡Pago registrado!'; detalle.innerText=`Google Sheets confirmó S/ ${Number(transaccionActualInfo.monto).toFixed(2)} vía ${transaccionActualInfo.metodo}.`;
             } catch(e) {
-                titulo.innerText='Registro sin confirmar'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. ID: ${transaccionActualInfo.id}. El pago puede haberse guardado. Reintenta esta misma operación; no cobres otra vez al cliente.`; retry.hidden=false;
-            } finally { enviando=false; }
+                document.getElementById('registroIcono').textContent='⚠️';
+                titulo.innerText='Registro en Sheet no confirmado'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. Pago recibido; pendiente de sincronizar. Puedes continuar. No cobres otra vez. Motivo: ${e.message}`; retry.hidden=false;
+            } finally { enviando=false; next.disabled=false; wa.disabled=false; }
         }
 
         function guardarHistorialLocal(venta) {
@@ -754,15 +773,15 @@
         }
 
         function enviarWhatsApp() {
-            if (!guardado) return;
-            const texto = `Hola 👋, aquí tienes el comprobante de tu pago:\n\n*Monto:* S/ ${transaccionActualInfo.monto.toFixed(2)}\n*Método:* ${transaccionActualInfo.metodo}\n*Fecha/Hora:* ${transaccionActualInfo.fecha} ${transaccionActualInfo.hora}\n*Operación:* ${transaccionActualInfo.id}\n\n¡Gracias por tu preferencia! - Kimberly Alberca`;
+            if (enviando || !transaccionActualInfo.id) return;
+            const texto = `Hola 👋, aquí tienes el comprobante de tu pago:\n\n*Monto:* S/ ${transaccionActualInfo.monto.toFixed(2)}\n*Método:* ${transaccionActualInfo.metodo}\n*Fecha/Hora:* ${transaccionActualInfo.fecha} ${transaccionActualInfo.hora}\n*Operación:* ${transaccionActualInfo.id}\n*Registro en Sheet:* ${guardado ? "Confirmado" : "Pendiente de confirmación"}\n\n¡Gracias por tu preferencia! - Kimberly Alberca`;
             const urlWp = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
             window.open(urlWp, '_blank');
         }
 
         async function enviarAlGoogleSheet(venta) {
             const controller = new AbortController();
-            const timer = setTimeout(()=>controller.abort(), 25000);
+            const timer = setTimeout(()=>controller.abort(), 8000);
             try {
                 const response = await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec", {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body:JSON.stringify(venta), signal:controller.signal});
                 if (!response.ok) throw new Error('HTTP '+response.status);
@@ -771,7 +790,7 @@
         }
 
         function consultarIngresos() {
-            const urlWebScript = "https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvej42dCA21zVubN/exec";
+            const urlWebScript = "https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec";
             if (urlWebScript.includes("PEGUE_AQUI")) {
                 alert("Configura tu enlace de Apps Script primero.");
                 return;
@@ -780,8 +799,7 @@
         }
 
         function cerrarModal() {
-            if (!guardado) return;
-            try { localStorage.removeItem("pos_pendiente_v4"); } catch(e) { alert("No se pudo limpiar el pendiente local."); return; }
+            if (enviando) return;
             guardado=false;
             ventaBloqueada = false;
             document.querySelector('.btn-confirmar').disabled = false;
@@ -793,6 +811,7 @@
             calcularVuelto();
         }
 
+        setInterval(sincronizar, 60000);
         let tiempoSegundos = 300;
         setInterval(() => {
             if (tiempoSegundos > 0) {
