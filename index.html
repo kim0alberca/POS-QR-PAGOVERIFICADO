@@ -483,6 +483,9 @@
 .btn-confirmar:disabled { opacity:.55; cursor:wait; }
  .ventas-card{max-width:540px;max-height:90dvh;padding:18px;gap:10px}.ventas-filtros{display:flex;gap:6px;align-items:center;justify-content:space-between}.ventas-filtros[hidden]{display:none}.ventas-filtros select,.ventas-filtros input{width:100%;min-width:0;padding:9px 4px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-color);color:var(--text-dark);font-size:.78rem}.ventas-filtros label{flex:1;min-width:0;font-size:.75rem;text-align:left}.ventas-total{background:#14532d;color:white;padding:15px;border-radius:14px;font-size:1.65rem;font-weight:900}.ventas-total small{display:block;font-size:.75rem}.ventas-resumen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.ventas-resumen div{color:white;padding:10px 3px;border-radius:10px;font-size:.75rem;overflow-wrap:anywhere}.ventas-resumen strong{display:block;font-size:.9rem}.ventas-bar{display:flex;height:16px;border-radius:10px;overflow:hidden;background:var(--border-color);margin:8px 0}.ventas-card .historial-lista{max-height:280px;min-height:65px}.ventas-card button:disabled{opacity:.45}.ventas-card #paginaTxt{font-size:.75rem}.ventas-card #graficoVentas{font-size:.75rem;color:var(--text-muted)}
 @media print {body.pos-print17 *{visibility:hidden!important}body.pos-print17 #datos17,body.pos-print17 #datos17 *{visibility:visible!important}body.pos-print17 #reporte17,body.pos-print17 #reporte17 .modal-card{position:static!important;display:block!important;overflow:visible!important;max-height:none!important;max-width:none!important;transform:none!important;background:white!important}body.pos-print17 #datos17{position:absolute;left:0;top:0;width:100%;color:black!important;background:white!important;font-size:11pt}body.pos-print17 #datos17 section{break-inside:avoid}}
+.pos-admin-menu{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border-color);padding-top:12px}.pos-admin-menu h3{margin:0;font-size:1rem;color:var(--text-dark)}.pos-admin-menu button{margin:0;width:100%}
+
+.vista-cobro18{display:flex;flex-direction:column;gap:12px} #vistaCobro18[hidden],#vistaCuentas18Panel[hidden],#footerCobro18[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -494,20 +497,14 @@
                 <h2>POS Pagos</h2>
             </div>
             <div class="header-acciones">
-                <button class="btn-historial" onclick="abrirHistorial()">📜</button>
+                <button class="btn-historial" id="abrirCuentas18" onclick="vistaCuentas18(true)">☰ Mis cuentas</button>
                 <button class="btn-theme" onclick="alternarTema()">🌙</button>
-                <button class="btn-admin-ingresos" onclick="abrirHistorial()">📊 Ventas</button>
+                
                 <div class="timer" id="timer">⏱️ 05:00</div>
             </div>
         </div>
 
-        <button class="modal-btn" style="margin:0;background:#15803d" onclick="abrirHistorial()">📊 Ver mis ventas</button>
-
-        <button class="modal-btn-secundario" style="margin:0" onclick="abrirCaja()">💵 Caja del día</button>
-<button class="modal-btn-secundario" onclick="abrirHistCaja16()">📅 Historial de caja</button>
-<button class="modal-btn-secundario" onclick="abrirReporte17()">📄 Reportes financieros</button>
-        <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
-        <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
+        <div id="vistaCobro18" class="vista-cobro18">
         <div class="monto-section">
             <div class="monto-label">Total a Cobrar</div>
             <div class="monto-input-wrapper">
@@ -555,10 +552,22 @@
                 </div>
             </div>
         </div>
+        </div>
+        <section id="vistaCuentas18Panel" hidden inert class="pos-admin-menu" aria-label="Mis cuentas y administración">
+            <button class="modal-btn-secundario" id="volverCobro18" onclick="vistaCuentas18(false)">← Volver a cobrar</button>
+            <h3>Mis cuentas</h3>
+        <button class="modal-btn" style="margin:0;background:#15803d" onclick="abrirHistorial()">📊 Ver mis ventas</button>
+
+        <button class="modal-btn-secundario" style="margin:0" onclick="abrirCaja()">💵 Caja del día</button>
+<button class="modal-btn-secundario" onclick="abrirHistCaja16()">📅 Historial de caja</button>
+<button class="modal-btn-secundario" onclick="abrirReporte17()">📄 Reportes financieros</button>
+        <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
+        <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
+        </section>
     </div>
 
     <!-- Botón Fijo Inferior -->
-    <div class="footer-action">
+    <div class="footer-action" id="footerCobro18">
         <button class="btn-confirmar" onclick="confirmarVenta()">
             ✓ Verificar Pago / Confirmar
         </button>
@@ -728,6 +737,7 @@
         }
 
         function confirmarVenta() {
+            if (document.getElementById("vistaCobro18").hidden) return;
             try { if(cierreOcupado || leerCierre(cajaFechaHoy())) { alert("Caja cerrada o cierre en curso en este dispositivo."); return; } } catch(e) { alert("No se pudo verificar el cierre local: "+e.message); return; }
             if (ventaBloqueada) return;
             const monto = parseFloat(document.getElementById('montoInput').value) || 0;
@@ -973,6 +983,17 @@ function cerrarReporte17(){invalidarReporte17();elV('reporte17').classList.remov
 async function consultarReporte17(){invalidarReporte17();const a=elV('desde17').value,b=elV('hasta17').value,t=turno17;if(!a||!b||a>b||b>cajaFechaHoy()||Date.parse(b)-Date.parse(a)>365*86400000){elV('estado17').textContent='Periodo inválido. Máximo 366 días.';return;}const c=new AbortController();abort17=c;const timer=setTimeout(()=>c.abort(),45000);elV('estado17').textContent='Consultando Google Sheets…';try{const q=new URLSearchParams({accion:'reportes17',desde:a,hasta:b,t:Date.now()});const r=await fetch('https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?'+q,{signal:c.signal,cache:'no-store'});const d=await r.json();if(t!==turno17)return;if(!r.ok||d.status!=='success'||d.desde!==a||d.hasta!==b||!Array.isArray(d.dias))throw Error(d.message||'Respuesta inválida');reporte17=d;const out=elV('datos17'),sum=k=>d.dias.reduce((s,x)=>s+x[k],0),total=sum('YAPE')+sum('PLIN')+sum('EFECTIVO');const block=(title,lines)=>{const s=document.createElement('section'),b=document.createElement('strong'),p=document.createElement('div');b.textContent=title;p.textContent=lines.join('\n');s.style.padding='10px 0';s.append(b,p);out.append(s);};block('POS Pagos · '+a+' a '+b,['Ventas: '+dineroV(total)+' · '+sum('cantidad')+' cobros','Yape: '+dineroV(sum('YAPE')),'Plin: '+dineroV(sum('PLIN')),'Efectivo: '+dineroV(sum('EFECTIVO')),'Ingresos adicionales: '+dineroV(sum('ingresos')),'Egresos: '+dineroV(sum('egresos')),'Arqueos: '+sum('arqueos'),'Cierres: '+d.dias.filter(x=>x.cierre).length,'No incluye pendientes locales. Filas de ventas omitidas: '+d.omitidas]);for(const x of d.dias)block(x.dia,['Ventas: '+dineroV(x.YAPE+x.PLIN+x.EFECTIVO)+' · '+x.cantidad+' cobros','Yape '+dineroV(x.YAPE)+' · Plin '+dineroV(x.PLIN)+' · Efectivo '+dineroV(x.EFECTIVO),'Apertura: '+(x.inicial===null?'Sin registro':dineroV(x.inicial)),'Ingresos '+dineroV(x.ingresos)+' · Egresos '+dineroV(x.egresos),'Esperado actual: '+(x.esperado===null?'No verificable':dineroV(x.esperado)),'Arqueos: '+x.arqueos,x.cierre?'Cierre histórico: esperado '+dineroV(x.cierre.esperado)+' · contado '+dineroV(x.cierre.contado)+' · diferencia '+dineroV(x.cierre.contado-x.cierre.esperado)+' · ventas '+dineroV(x.cierre.ventas):'Sin cierre']);elV('estado17').textContent=d.omitidas?'Advertencia: reporte parcial; filas omitidas.':'Reporte actualizado desde Sheet.';elV('csv17').disabled=elV('print17').disabled=false;}catch(e){if(t===turno17)elV('estado17').textContent='No se pudo consultar: '+e.message;}finally{clearTimeout(timer);}}
 function csvReporte17(){if(!reporte17)return;const d=reporte17,m=n=>n===null?'':(n/100).toFixed(2).replace('.',','),rows=[['Fecha','Yape S/','Plin S/','Efectivo S/','Ventas S/','Cobros','Apertura S/','Ingresos S/','Egresos S/','Esperado actual S/','Arqueos','Cierre esperado S/','Cierre contado S/','Diferencia cierre S/','Ventas cierre S/','Filas omitidas consulta','Incluye pendientes locales']];for(const x of d.dias)rows.push([x.dia,m(x.YAPE),m(x.PLIN),m(x.EFECTIVO),m(x.YAPE+x.PLIN+x.EFECTIVO),x.cantidad,m(x.inicial),m(x.ingresos),m(x.egresos),m(x.esperado),x.arqueos,x.cierre?m(x.cierre.esperado):'',x.cierre?m(x.cierre.contado):'',x.cierre?m(x.cierre.contado-x.cierre.esperado):'',x.cierre?m(x.cierre.ventas):'',d.omitidas,'NO']);const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='POS_'+d.desde+'_'+d.hasta+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 window.addEventListener('beforeprint',()=>{if(reporte17&&elV('reporte17').classList.contains('show'))document.body.classList.add('pos-print17');});window.addEventListener('afterprint',()=>document.body.classList.remove('pos-print17'));
-    </script>
+    
+function vistaCuentas18(abrir){
+  if(ventaBloqueada || enviando || document.querySelector('.modal-overlay.show')) return;
+  const cobro=document.getElementById('vistaCobro18'), cuentas=document.getElementById('vistaCuentas18Panel'), pie=document.getElementById('footerCobro18');
+  cobro.hidden=abrir; cobro.inert=abrir; pie.hidden=abrir; pie.inert=abrir;
+  cuentas.hidden=!abrir; cuentas.inert=!abrir;
+  document.getElementById('abrirCuentas18').hidden=abrir;
+  window.scrollTo(0,0);
+  document.getElementById(abrir?'volverCobro18':'abrirCuentas18').focus();
+}
+
+</script>
 </body>
 </html>
