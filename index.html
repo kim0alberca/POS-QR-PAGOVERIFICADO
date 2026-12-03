@@ -559,13 +559,13 @@
     <div class="modal-overlay" id="modalExito">
         <div class="modal-card">
             <div class="modal-icon">✅</div>
-            <h3>Pago confirmado localmente</h3>
-            <p id="modalDetalle">La transacción se completó correctamente.</p>
-            <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()">
+            <h3 id="estadoRegistro">Verificando registro</h3>
+            <p id="modalDetalle">Esperando confirmación de Google Sheets.</p>
+            <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()" disabled>
                 💬 Enviar Comprobante por WhatsApp
             </button>
             <button id="reintentarRegistro" class="modal-btn-secundario" onclick="procesarRegistro()" hidden>Reintentar mismo registro</button>
-            <button class="modal-btn" onclick="cerrarModal()">Aceptar / Siguiente Venta</button>
+            <button class="modal-btn" onclick="cerrarModal()" disabled>Aceptar / Siguiente Venta</button>
         </div>
     </div>
 
@@ -701,20 +701,21 @@
         }
 
         async function procesarRegistro() {
-            if (enviando || guardado) return;
+            if (enviando || guardado || !transaccionActualInfo.id) return;
             enviando=true;
             const titulo=document.getElementById('estadoRegistro'), detalle=document.getElementById('modalDetalle');
             const retry=document.getElementById('reintentarRegistro'), next=document.querySelector('#modalExito .modal-btn'), wa=document.querySelector('#modalExito .modal-btn-whatsapp');
             retry.hidden=true; next.disabled=true; wa.disabled=true;
-            titulo.innerText='Guardando pago…'; detalle.innerText='Esperando confirmación de Google Sheets.';
+            detalle.innerText = `Operación ${transaccionActualInfo.id} · S/ ${Number(transaccionActualInfo.monto).toFixed(2)}`;
+            titulo.innerText='Guardando pago…'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. Esperando confirmación de Google Sheets.`;
             try {
                 const result=await enviarAlGoogleSheet(transaccionActualInfo);
                 if(result.status!=='success' || result.id!==transaccionActualInfo.id) throw new Error('Respuesta no confirmada');
                 guardado=true;
                 try { guardarHistorialLocal(transaccionActualInfo); localStorage.removeItem('pos_pendiente_v4'); } catch(e) { console.error(e); }
-                titulo.innerText='¡Pago registrado!'; detalle.innerText='Google Sheets confirmó la operación.'; next.disabled=false; wa.disabled=false;
+                titulo.innerText='¡Pago registrado!'; detalle.innerText=`Google Sheets confirmó S/ ${Number(transaccionActualInfo.monto).toFixed(2)} vía ${transaccionActualInfo.metodo}.`; next.disabled=false; wa.disabled=false;
             } catch(e) {
-                titulo.innerText='Registro sin confirmar'; detalle.innerText='El pago puede haberse guardado. Reintenta esta misma operación; no cobres otra vez al cliente.'; retry.hidden=false;
+                titulo.innerText='Registro sin confirmar'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. ID: ${transaccionActualInfo.id}. El pago puede haberse guardado. Reintenta esta misma operación; no cobres otra vez al cliente.`; retry.hidden=false;
             } finally { enviando=false; }
         }
 
@@ -751,6 +752,7 @@
         }
 
         function enviarWhatsApp() {
+            if (!guardado) return;
             const texto = `Hola 👋, aquí tienes el comprobante de tu pago:\n\n*Monto:* S/ ${transaccionActualInfo.monto.toFixed(2)}\n*Método:* ${transaccionActualInfo.metodo}\n*Fecha/Hora:* ${transaccionActualInfo.fecha} ${transaccionActualInfo.hora}\n*Operación:* ${transaccionActualInfo.id}\n\n¡Gracias por tu preferencia! - Kimberly Alberca`;
             const urlWp = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
             window.open(urlWp, '_blank');
