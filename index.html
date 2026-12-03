@@ -503,6 +503,7 @@
         <button class="modal-btn" style="margin:0;background:#15803d" onclick="abrirHistorial()">📊 Ver mis ventas</button>
 
         <button class="modal-btn-secundario" style="margin:0" onclick="abrirCaja()">💵 Caja del día</button>
+<button class="modal-btn-secundario" onclick="abrirHistCaja16()">📅 Historial de caja</button>
         <button id="colaBtn" class="modal-btn-secundario" onclick="sincronizar()">Pendientes: 0 · Sincronizar</button>
         <div id="colaEstado" role="status" style="font-size:.8rem;overflow-wrap:anywhere"></div>
         <div class="monto-section">
@@ -630,6 +631,7 @@
         <button class="modal-btn-secundario" onclick="cerrarCaja()">Cerrar</button>
       </div>
     </div>
+<div class="modal-overlay" id="histCaja16"><div class="modal-card ventas-card"><h3>Historial general de caja</h3><label for="fechaHist16">Fecha de jornada</label><input type="date" id="fechaHist16" onchange="consultarHist16()"><button class="modal-btn" onclick="consultarHist16()">Consultar jornada</button><p id="estadoHist16" role="status"></p><div id="datosHist16" style="text-align:left;white-space:pre-wrap;overflow-wrap:anywhere"></div><button class="modal-btn-secundario" onclick="cerrarHist16()">Cerrar</button></div></div>
     <script>
         let ventaBloqueada = false;
         let enviando = false;
@@ -938,6 +940,27 @@
         async function cargarCaja152(signal){const dia=cajaDiaActual;const q=new URLSearchParams({accion:'caja152',dia,t:String(Date.now())});const r=await fetch('https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?'+q,{signal,cache:'no-store'});const d=await r.json();if(!r.ok||d.status!=='success'||d.dia!==dia||!Array.isArray(d.movimientos))throw Error(d.message||'Caja central no disponible');if(signal.aborted||dia!==cajaDiaActual)throw Error('Consulta cancelada');cajaRemota=d;mostrarCierre();elV('cajaInicial').value=d.inicial===null?'':(d.inicial/100).toFixed(2);if(d.inicial===null&&localStorage.getItem(cajaClave())!==null)elV('movEstado').textContent='Existe saldo local anterior. Revisa y registra el saldo en Sheet; movimientos locales no migrados.';}
         async function operarCaja152(datos){if(cajaEscribiendo)throw Error('Operación en curso');if(!cajaRemota||cajaRemota.dia!==cajaFechaHoy()||cajaRemota.dia!==cajaDiaActual)throw Error('Actualiza caja primero');if(localStorage.getItem('pos_caja152_pendiente'))throw Error('Reintenta primero la operación pendiente');const id=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('pos_caja152_pendiente',JSON.stringify({accion:'caja152',dia:cajaDiaActual,revision:cajaRemota.revision,id,...datos}));await reintentarCaja152();}
         async function reintentarCaja152(){if(cajaEscribiendo)return;const raw=localStorage.getItem('pos_caja152_pendiente');if(!raw){elV('movEstado').textContent='Sin operación pendiente';return;}cajaEscribiendo=true;arqueoBase=null;renderArqueo();try{const d=JSON.parse(raw),r=await enviarAlGoogleSheet(d);if(r.status!=='success'||r.id!==d.id){if(r.message&&r.message.startsWith('Caja cambió')){localStorage.removeItem('pos_caja152_pendiente');await consultarCajaDia();throw Error(r.message);}throw Error(r.message||'Respuesta no confirmada');}localStorage.removeItem('pos_caja152_pendiente');elV('movEstado').textContent='Operación confirmada en Sheet';await consultarCajaDia();}catch(e){elV('movEstado').textContent=e.message;throw e;}finally{cajaEscribiendo=false;elV('reintentoCaja').hidden=!localStorage.getItem('pos_caja152_pendiente');}}
+
+let histAbort16=null, histTurno16=0;
+function abrirHistCaja16(){elV('fechaHist16').max=cajaFechaHoy();elV('fechaHist16').value=cajaFechaHoy();elV('histCaja16').classList.add('show');consultarHist16();}
+function cerrarHist16(){++histTurno16;if(histAbort16)histAbort16.abort();elV('histCaja16').classList.remove('show');}
+async function consultarHist16(){
+ const dia=elV('fechaHist16').value, turno=++histTurno16, out=elV('datosHist16'), estado=elV('estadoHist16');
+ if(histAbort16)histAbort16.abort();out.replaceChildren();if(!dia||dia>cajaFechaHoy()){estado.textContent='Selecciona una fecha válida';return;}
+ const c=new AbortController();histAbort16=c;const timer=setTimeout(()=>c.abort(),25000);estado.textContent='Consultando jornada…';
+ try{const q=new URLSearchParams({accion:'historial16',dia,t:Date.now()});const r=await fetch('https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?'+q,{signal:c.signal,cache:'no-store'});const d=await r.json();if(!r.ok||d.status!=='success'||d.dia!==dia)throw Error(d.message||'Respuesta inválida');if(turno!==histTurno16)return;
+ const bloque=(titulo,lineas)=>{const s=document.createElement('section');s.style.cssText='padding:12px 0;border-bottom:1px solid var(--border-color)';const b=document.createElement('strong');b.textContent=titulo;const p=document.createElement('div');p.textContent=lineas.join('\n');s.append(b,p);out.append(s);};
+ const total=Object.values(d.totales).reduce((a,b)=>a+b,0), inicial=d.ap.length?d.ap[d.ap.length-1].monto:null;let ingresos=0,egresos=0;for(const m of d.mov)if(!m.anulado){if(m.tipo==='INGRESO')ingresos+=m.monto;else egresos+=m.monto;}
+ bloque('Ventas actuales en Sheet',[dineroV(total)+' · '+d.cantidad+' cobros',...Object.entries(d.totales).map(([k,v])=>k+': '+dineroV(v))]);
+ bloque('Caja según registros actuales',['Saldo inicial: '+(inicial===null?'Sin registro':dineroV(inicial)),'Ingresos: '+dineroV(ingresos),'Egresos: '+dineroV(egresos),'Esperado: '+(inicial===null||d.omitidas?'No verificable':dineroV(inicial+d.totales.EFECTIVO+ingresos-egresos))]);
+ bloque('Aperturas y cambios',d.ap.length?d.ap.map(a=>fechaLima153(a.fecha)+' · '+dineroV(a.monto)):['Sin registros']);
+ bloque('Movimientos',d.mov.length?d.mov.map(m=>(m.anulado?'ANULADO · ':'')+m.tipo+' · '+dineroV(m.monto)+' · '+m.concepto+' · '+fechaLima153(m.fecha)):['Sin registros']);
+ bloque('Arqueos parciales',d.arq.length?d.arq.map(a=>'N.º '+a.numero+' · '+a.hora+' · '+a.tipo+'\nEsperado '+dineroV(a.esperado)+' · Contado '+dineroV(a.contado)+' · '+estadoArqueo(a.contado-a.esperado)+(a.nota?' · '+a.nota:'')):['Sin registros']);
+ const z=d.cierre;bloque('Cierre definitivo (registro histórico)',z?[z.fecha,'Saldo inicial: '+dineroV(z.inicial),'Ventas: '+dineroV(Object.values(z.totales).reduce((a,b)=>a+b,0)),...Object.entries(z.totales).map(([k,v])=>k+': '+dineroV(v)),'Ingresos: '+dineroV(z.ingresos),'Egresos: '+dineroV(z.egresos),'Esperado: '+dineroV(z.esperado),'Contado: '+dineroV(z.contado),estadoArqueo(z.contado-z.esperado),z.nota||'']:['Sin cierre registrado']);
+ estado.textContent='Consulta de solo lectura · '+dia+(d.omitidas?' · Advertencia: '+d.omitidas+' filas de ventas omitidas':'')+' · No incluye pendientes locales.';
+ }catch(e){if(turno===histTurno16){out.replaceChildren();estado.textContent='No se pudo consultar: '+e.message;}}finally{clearTimeout(timer);if(histAbort16===c)histAbort16=null;}
+}
+
     </script>
 </body>
 </html>
