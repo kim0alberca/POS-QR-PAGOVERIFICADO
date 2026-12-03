@@ -564,6 +564,7 @@
             <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()">
                 💬 Enviar Comprobante por WhatsApp
             </button>
+            <button id="reintentarRegistro" class="modal-btn-secundario" onclick="procesarRegistro()" hidden>Reintentar mismo registro</button>
             <button class="modal-btn" onclick="cerrarModal()">Aceptar / Siguiente Venta</button>
         </div>
     </div>
@@ -582,6 +583,8 @@
 
     <script>
         let ventaBloqueada = false;
+        let enviando = false;
+        let guardado = false;
         let metodoActual = 'yape';
         let transaccionActualInfo = { monto: 0, metodo: '', detalle: '' };
 
@@ -590,6 +593,7 @@
             document.getElementById('pagoCliente').value = "0.00";
             calcularVuelto();
             
+            try { const pendiente = JSON.parse(localStorage.getItem("pos_pendiente_v4")); if (pendiente) { transaccionActualInfo = pendiente; ventaBloqueada = true; document.querySelector(".btn-confirmar").disabled = true; document.getElementById("modalExito").classList.add("show"); procesarRegistro(); } } catch(e) { alert("No se pudo recuperar el registro pendiente. Revisa Google Sheets."); }
             // Cargar preferencia de tema guardada
             if (localStorage.getItem('theme') === 'dark') {
                 document.body.classList.add('dark-mode');
@@ -690,17 +694,33 @@
                 hora: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             };
 
-            // Guardar en Historial Local
-            try { guardarHistorialLocal(transaccionActualInfo); } catch(e) { console.error(e); }
-
-            // ENVIAR DATOS A GOOGLE SHEETS AUTOMÁTICAMENTE
-            enviarAlGoogleSheet(monto, metodoActual.toUpperCase(), infoDetalle);
-
+            try { localStorage.setItem('pos_pendiente_v4', JSON.stringify(transaccionActualInfo)); }
+            catch(e) { ventaBloqueada=false; document.querySelector('.btn-confirmar').disabled=false; alert('No se pudo guardar el pendiente local. No se envió el cobro.'); return; }
             modal.classList.add('show');
+            procesarRegistro();
+        }
+
+        async function procesarRegistro() {
+            if (enviando || guardado) return;
+            enviando=true;
+            const titulo=document.getElementById('estadoRegistro'), detalle=document.getElementById('modalDetalle');
+            const retry=document.getElementById('reintentarRegistro'), next=document.querySelector('#modalExito .modal-btn'), wa=document.querySelector('#modalExito .modal-btn-whatsapp');
+            retry.hidden=true; next.disabled=true; wa.disabled=true;
+            titulo.innerText='Guardando pago…'; detalle.innerText='Esperando confirmación de Google Sheets.';
+            try {
+                const result=await enviarAlGoogleSheet(transaccionActualInfo);
+                if(result.status!=='success' || result.id!==transaccionActualInfo.id) throw new Error('Respuesta no confirmada');
+                guardado=true;
+                try { guardarHistorialLocal(transaccionActualInfo); localStorage.removeItem('pos_pendiente_v4'); } catch(e) { console.error(e); }
+                titulo.innerText='¡Pago registrado!'; detalle.innerText='Google Sheets confirmó la operación.'; next.disabled=false; wa.disabled=false;
+            } catch(e) {
+                titulo.innerText='Registro sin confirmar'; detalle.innerText='El pago puede haberse guardado. Reintenta esta misma operación; no cobres otra vez al cliente.'; retry.hidden=false;
+            } finally { enviando=false; }
         }
 
         function guardarHistorialLocal(venta) {
             let historial = JSON.parse(localStorage.getItem('pos_historial')) || [];
+            if (historial.some(x=>x.id && x.id===venta.id)) return;
             historial.unshift(venta); // Agregar al inicio
             if (historial.length > 10) historial.pop(); // Mantener solo los últimos 10
             localStorage.setItem('pos_historial', JSON.stringify(historial));
@@ -736,19 +756,14 @@
             window.open(urlWp, '_blank');
         }
 
-        function enviarAlGoogleSheet(monto, metodo, detalle) {
-            const urlWebScript = "https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec"; 
-            
-            if (urlWebScript.includes("PEGUE_AQUI")) return;
-
-            const datos = { monto: monto, metodo: metodo, detalle: detalle };
-
-            fetch(urlWebScript, {
-                method: "POST",
-                mode: "no-cors",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(datos)
-            }).catch(error => { console.error("Error al guardar en Sheet:", error); alert("No se pudo verificar el envío. Revisa Google Sheets antes de repetir la operación."); });
+        async function enviarAlGoogleSheet(venta) {
+            const controller = new AbortController();
+            const timer = setTimeout(()=>controller.abort(), 25000);
+            try {
+                const response = await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec", {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body:JSON.stringify(venta), signal:controller.signal});
+                if (!response.ok) throw new Error('HTTP '+response.status);
+                return await response.json();
+            } finally { clearTimeout(timer); }
         }
 
         function consultarIngresos() {
@@ -761,6 +776,9 @@
         }
 
         function cerrarModal() {
+            if (!guardado) return;
+            try { localStorage.removeItem("pos_pendiente_v4"); } catch(e) { alert("No se pudo limpiar el pendiente local."); return; }
+            guardado=false;
             ventaBloqueada = false;
             document.querySelector('.btn-confirmar').disabled = false;
             tiempoSegundos = 300;
