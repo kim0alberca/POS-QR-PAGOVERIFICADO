@@ -477,7 +477,11 @@
             font-weight: 900;
             color: var(--primary-green);
         }
-    </style>
+    body.light-mode { --bg-color:#f8fafc; --card-bg:#ffffff; --text-dark:#0f172a; --text-muted:#64748b; --border-color:#cbd5e1; }
+.quick-cash { display:flex; flex-wrap:wrap; gap:6px; }
+.quick-cash button { flex:1; padding:8px; border:1px solid var(--border-color); border-radius:8px; background:var(--card-bg); color:var(--text-dark); font-weight:800; }
+.btn-confirmar:disabled { opacity:.55; cursor:wait; }
+</style>
 </head>
 <body>
 
@@ -535,6 +539,7 @@
                     <span class="efectivo-label">Efectivo Recibido (S/)</span>
                     <input type="number" id="pagoCliente" class="efectivo-input" value="0.00" step="0.50" oninput="calcularVuelto()">
                 </div>
+                <div class="quick-cash"><button onclick="efectivoRapido(10)">S/ 10</button><button onclick="efectivoRapido(20)">S/ 20</button><button onclick="efectivoRapido(50)">S/ 50</button><button onclick="efectivoRapido(100)">S/ 100</button><button onclick="efectivoRapido(200)">S/ 200</button><button onclick="efectivoRapido(null)">Exacto</button></div>
                 <div class="efectivo-box resultado">
                     <span class="efectivo-label">Vuelto a Entregar</span>
                     <div id="vueltoTxt" class="vuelto-valor">S/ 0.00</div>
@@ -554,7 +559,7 @@
     <div class="modal-overlay" id="modalExito">
         <div class="modal-card">
             <div class="modal-icon">✅</div>
-            <h3>¡Pago Registrado!</h3>
+            <h3>Pago confirmado localmente</h3>
             <p id="modalDetalle">La transacción se completó correctamente.</p>
             <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()">
                 💬 Enviar Comprobante por WhatsApp
@@ -576,6 +581,7 @@
     </div>
 
     <script>
+        let ventaBloqueada = false;
         let metodoActual = 'yape';
         let transaccionActualInfo = { monto: 0, metodo: '', detalle: '' };
 
@@ -587,16 +593,18 @@
             // Cargar preferencia de tema guardada
             if (localStorage.getItem('theme') === 'dark') {
                 document.body.classList.add('dark-mode');
-            }
+            } else if (localStorage.getItem('theme') === 'light') { document.body.classList.add('light-mode'); }
         };
 
         function alternarTema() {
-            document.body.classList.toggle('dark-mode');
-            if (document.body.classList.contains('dark-mode')) {
-                localStorage.setItem('theme', 'dark');
-            } else {
-                localStorage.setItem('theme', 'light');
-            }
+            const oscuro = document.body.classList.contains('dark-mode') || (!document.body.classList.contains('light-mode') && matchMedia('(prefers-color-scheme: dark)').matches);
+            document.body.classList.toggle('dark-mode', !oscuro);
+            document.body.classList.toggle('light-mode', oscuro);
+            localStorage.setItem('theme', oscuro ? 'light' : 'dark');
+        }
+        function efectivoRapido(n) {
+            document.getElementById('pagoCliente').value = n === null ? document.getElementById('montoInput').value : n;
+            calcularVuelto();
         }
 
         function seleccionarMetodo(metodo) {
@@ -639,16 +647,19 @@
             const montoTotal = parseFloat(document.getElementById('montoInput').value) || 0;
             const pagoRecibido = parseFloat(document.getElementById('pagoCliente').value) || 0;
             let vuelto = pagoRecibido - montoTotal;
-            if (vuelto < 0) vuelto = 0;
-            document.getElementById('vueltoTxt').innerText = `S/ ${vuelto.toFixed(2)}`;
+            const el = document.getElementById('vueltoTxt');
+            el.previousElementSibling.innerText = vuelto < 0 ? 'Dinero faltante' : 'Vuelto a entregar';
+            el.style.color = vuelto < 0 ? '#ef4444' : 'var(--primary-green)';
+            el.innerText = `S/ ${Math.abs(vuelto).toFixed(2)}`;
         }
 
         function confirmarVenta() {
+            if (ventaBloqueada) return;
             const monto = parseFloat(document.getElementById('montoInput').value) || 0;
             const modal = document.getElementById('modalExito');
             const detalle = document.getElementById('modalDetalle');
 
-            if (monto <= 0) {
+            if (!Number.isFinite(monto) || monto <= 0 || Math.abs(monto*100-Math.round(monto*100))>0.000001) {
                 alert("Por favor ingresa un monto válido mayor a 0");
                 return;
             }
@@ -656,14 +667,23 @@
             let infoDetalle = "";
             if (metodoActual === 'efectivo') {
                 const recibido = parseFloat(document.getElementById('pagoCliente').value) || 0;
-                infoDetalle = `Efectivo (Recibido: S/ ${recibido.toFixed(2)})`;
+                if (!Number.isFinite(recibido) || Math.round(recibido*100) < Math.round(monto*100) || Math.abs(recibido*100-Math.round(recibido*100))>0.000001) { alert('Verifica el efectivo recibido. Debe cubrir el total y tener máximo dos decimales.'); return; }
+                infoDetalle = `Efectivo (Recibido: S/ ${recibido.toFixed(2)}; Vuelto: S/ ${(recibido-monto).toFixed(2)})`;
                 detalle.innerText = `Efectivo por S/ ${monto.toFixed(2)} registrado correctamente.`;
             } else {
+                if (!confirm(`¿Verificaste en tu cuenta el abono de S/ ${monto.toFixed(2)} vía ${metodoActual.toUpperCase()}?`)) return;
                 infoDetalle = `Pago vía ${metodoActual.toUpperCase()}`;
                 detalle.innerText = `Verifica que el abono de S/ ${monto.toFixed(2)} vía ${metodoActual.toUpperCase()} esté reflejado en tu celular.`;
             }
 
+            ventaBloqueada = true;
+            document.querySelector('.btn-confirmar').disabled = true;
+            const id = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,'0')).join('');
+            infoDetalle += ` | ID: ${id}`;
+            detalle.innerText = 'Pago confirmado por el operador. Envío a Google Sheets solicitado; guardado remoto no verificable. Revisa Sheet antes de repetir un cobro.';
             transaccionActualInfo = {
+                id: id,
+                fecha: new Date().toLocaleDateString('es-PE'),
                 monto: monto,
                 metodo: metodoActual.toUpperCase(),
                 detalle: infoDetalle,
@@ -671,7 +691,7 @@
             };
 
             // Guardar en Historial Local
-            guardarHistorialLocal(transaccionActualInfo);
+            try { guardarHistorialLocal(transaccionActualInfo); } catch(e) { console.error(e); }
 
             // ENVIAR DATOS A GOOGLE SHEETS AUTOMÁTICAMENTE
             enviarAlGoogleSheet(monto, metodoActual.toUpperCase(), infoDetalle);
@@ -711,7 +731,7 @@
         }
 
         function enviarWhatsApp() {
-            const texto = `Hola 👋, aquí tienes el comprobante de tu pago:\n\n*Monto:* S/ ${transaccionActualInfo.monto.toFixed(2)}\n*Método:* ${transaccionActualInfo.metodo}\n*Fecha/Hora:* ${transaccionActualInfo.hora}\n\n¡Gracias por tu preferencia! - Kimberly Alberca`;
+            const texto = `Hola 👋, aquí tienes el comprobante de tu pago:\n\n*Monto:* S/ ${transaccionActualInfo.monto.toFixed(2)}\n*Método:* ${transaccionActualInfo.metodo}\n*Fecha/Hora:* ${transaccionActualInfo.fecha} ${transaccionActualInfo.hora}\n*Operación:* ${transaccionActualInfo.id}\n\n¡Gracias por tu preferencia! - Kimberly Alberca`;
             const urlWp = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
             window.open(urlWp, '_blank');
         }
@@ -728,7 +748,7 @@
                 mode: "no-cors",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(datos)
-            }).catch(error => console.error("Error al guardar en Sheet:", error));
+            }).catch(error => { console.error("Error al guardar en Sheet:", error); alert("No se pudo verificar el envío. Revisa Google Sheets antes de repetir la operación."); });
         }
 
         function consultarIngresos() {
@@ -741,6 +761,10 @@
         }
 
         function cerrarModal() {
+            ventaBloqueada = false;
+            document.querySelector('.btn-confirmar').disabled = false;
+            tiempoSegundos = 300;
+            document.getElementById('timer').innerText = '⏱️ 05:00';
             document.getElementById('modalExito').classList.remove('show');
             document.getElementById('montoInput').value = "0.00";
             document.getElementById('pagoCliente').value = "0.00";
