@@ -647,6 +647,16 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
             <button class="modal-btn-whatsapp" onclick="enviarWhatsApp()" disabled>
                 💬 Enviar Comprobante por WhatsApp
             </button>
+            <div id="ticket241" hidden style="margin:12px 0">
+                <canvas id="canvas241" style="width:100%;max-width:290px;background:white;border-radius:6px" hidden></canvas>
+                <button class="modal-btn-secundario" onclick="verTicket241()">🧾 Ver ticket con logo</button>
+                <button class="modal-btn-secundario" onclick="guardarTicket241()">💾 Guardar imagen PNG</button>
+                <button class="modal-btn-secundario" onclick="compartirTicket241()">📤 Compartir imagen</button>
+                <button class="modal-btn-secundario" onclick="imprimirTicket241()">🖨 Imprimir 58 mm</button>
+                <button class="modal-btn-secundario" onclick="bluetooth241()">🔵 Buscar impresora Bluetooth</button>
+                <button class="modal-btn-secundario" onclick="copiarTicket241()">Copiar mensaje</button>
+                <p id="ticketEstado241" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+            </div>
             <button id="reintentarRegistro" class="modal-btn-secundario" onclick="procesarRegistro()" hidden>Reintentar mismo registro</button>
             <button class="modal-btn" onclick="cerrarModal()" disabled>Aceptar / Siguiente Venta</button>
         </div>
@@ -859,7 +869,7 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
             enviando=true;
             const titulo=document.getElementById('estadoRegistro'), detalle=document.getElementById('modalDetalle');
             const retry=document.getElementById('reintentarRegistro'), next=document.querySelector('#modalExito .modal-btn'), wa=document.querySelector('#modalExito .modal-btn-whatsapp');
-            retry.hidden=true; next.disabled=true; wa.disabled=true;
+            retry.hidden=true; next.disabled=true; wa.disabled=true; elV("ticket241").hidden=true; elV("canvas241").hidden=true; elV("ticketEstado241").textContent="";
             document.getElementById('registroIcono').textContent='⏳';
             titulo.innerText='Guardando pago…'; detalle.innerText='Pago recibido. Verificando registro en Sheet.';
             try {
@@ -871,7 +881,7 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
             } catch(e) {
                 document.getElementById('registroIcono').textContent='⚠️';
                 titulo.innerText='Registro en Sheet no confirmado'; detalle.innerText=`S/ ${Number(transaccionActualInfo.monto).toFixed(2)} · ${transaccionActualInfo.metodo}. Pago recibido; pendiente de sincronizar. Puedes continuar. No cobres otra vez. Motivo: ${e.message}`; retry.hidden=false;
-            } finally { enviando=false; next.disabled=false; wa.disabled=false; }
+            } finally { enviando=false; next.disabled=false; wa.disabled=false; elV("ticket241").hidden=false; }
         }
 
         function guardarHistorialLocal(v) {
@@ -1122,7 +1132,9 @@ const baseComp24={nombre:'Kimberly Alberca',contacto:'',direccion:'',mensaje:'¡
 let configComp24={...baseComp24},busyComp24=false,seqComp24=0;
 try{const c=JSON.parse(localStorage.getItem('pos_comprobante24')||'null');if(c&&typeof c.nombre==='string')configComp24={...baseComp24,...c};}catch(e){}
 function aplicarComp24(c){configComp24=c;try{localStorage.setItem('pos_comprobante24',JSON.stringify(c));}catch(e){}}
-function textoComp24(v,confirmado,c){const lineas=[c.nombre,'COMPROBANTE DE PAGO','', 'Monto: S/ '+Number(v.monto).toFixed(2),'Método: '+v.metodo,'Fecha/Hora: '+v.fecha+' '+v.hora,'Operación: '+v.id,'Registro en Sheet: '+(confirmado?'Confirmado':'Pendiente de confirmación')];if(c.categoria){if(v.categoria&&v.categoria!=='SIN CATEGORIA')lineas.push('Categoría: '+nombreCat211(v.categoria));if(v.concepto)lineas.push('Concepto: '+v.concepto);}if(c.contacto)lineas.push('Contacto: '+c.contacto);if(c.direccion)lineas.push('Dirección: '+c.direccion);lineas.push('',c.mensaje,'Constancia informativa; no es boleta ni factura electrónica.');return lineas.join('\n');}
+function textoComp24(v,confirmado,c){const lineas=[c.nombre,confirmado?'✅ PAGO CONFIRMADO':'⚠️ PAGO RECIBIDO · REGISTRO PENDIENTE','','¡Hola! Hemos recibido tu pago.','', '🧾 DETALLE DE LA OPERACIÓN','Fecha: '+v.fecha+' · '+v.hora,'Método: '+v.metodo];if(c.categoria){if(v.categoria&&v.categoria!=='SIN CATEGORIA')lineas.push('Categoría: '+nombreCat211(v.categoria));if(v.concepto)lineas.push('Concepto: '+v.concepto);}const efectivo=efectivo241(v);if(efectivo)lineas.push('Recibido: S/ '+efectivo[1],'Vuelto: S/ '+efectivo[2]);lineas.push('Total pagado: S/ '+Number(v.monto).toFixed(2),'Operación: '+v.id,'Registro: '+(confirmado?'Confirmado':'Pendiente de sincronización. No repetir el pago.'));if(c.contacto)lineas.push('Contacto: '+c.contacto);if(c.direccion)lineas.push('Dirección: '+c.direccion);lineas.push('',c.mensaje,'Constancia informativa; no es boleta ni factura electrónica.');return lineas.join('\n');}
+function efectivo241(v){return v.metodo==='EFECTIVO'?String(v.detalle||'').match(/Recibido: S\/ ([\d.]+); Vuelto: S\/ ([\d.]+)/):null;}
+
 async function cargarComp24(){const t=++seqComp24,ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(catUrl211+'?accion=comprobante24&t='+Date.now(),{cache:'no-store',signal:ctl.signal});const d=await r.json();if(!r.ok||d.status!=='success'||!d.config)throw Error('Configuración no disponible');if(t!==seqComp24)throw Error('Consulta sustituida');aplicarComp24(d.config);return d.config;}finally{clearTimeout(timer);}}
 function leerComp24(){return {nombre:elV('compNombre24').value.trim(),contacto:elV('compContacto24').value.trim(),direccion:elV('compDireccion24').value.trim(),mensaje:elV('compMensaje24').value.trim(),categoria:elV('compCategoria24').checked};}
 function previewComp24(){elV('compPreview24').textContent=textoComp24({monto:25,metodo:'YAPE',fecha:'04/12/2026',hora:'10:00',id:'EJEMPLO',categoria:'SIN CATEGORIA',concepto:'Servicio de ejemplo'},true,leerComp24());}
@@ -1131,6 +1143,21 @@ function cerrarComp24(){if(!busyComp24){++seqComp24;elV('comp24').classList.remo
 async function guardarComp24(){if(busyComp24)return;const c=leerComp24();if(!c.nombre){elV('compEstado24').textContent='Escribe un nombre.';return;}busyComp24=true;++seqComp24;elV('compGuardar24').disabled=true;elV('compEstado24').textContent='Guardando…';try{const d=await enviarAlGoogleSheet({accion:'comprobante24',op:'guardar',config:c});if(d.status!=='success'||!d.config)throw Error('No confirmado');aplicarComp24(d.config);elV('compEstado24').textContent='Configuración guardada.';}catch(e){elV('compEstado24').textContent='Guardado no confirmado. Cierra y vuelve a consultar antes de repetir.';}finally{busyComp24=false;elV('compGuardar24').disabled=false;}}
 elV('compCampos24').addEventListener('input',previewComp24);cargarComp24().catch(()=>{});window.addEventListener('focus',()=>{if(!busyComp24&&!elV('comp24').classList.contains('show'))cargarComp24().catch(()=>{});});
 
+
+// V24.1: ticket raster 58 mm; no changes to payment API.
+function estado241(t){elV('ticketEstado241').textContent=t;}
+function datos241(){if(enviando||!transaccionActualInfo.id)throw Error('No hay operación disponible');return {v:{...transaccionActualInfo},ok:guardado,c:{...configComp24}};}
+async function raster241(){const {v,ok,c}=datos241(), cv=document.createElement('canvas');cv.width=384;cv.height=100;let ctx=cv.getContext('2d'),y=16;const ops=[];
+function line(t,size=20,bold=false,center=false){ctx.font=(bold?'bold ':'')+size+'px Arial';let words=String(t).split(/\s+/),row='';const put=x=>{ops.push({t:x,y,size,bold,center});y+=size+7;};for(let w of words){while(ctx.measureText(w).width>352){let n=1;while(n<w.length&&ctx.measureText(w.slice(0,n+1)).width<=352)n++;if(row){put(row);row='';}put(w.slice(0,n));w=w.slice(n);}if(ctx.measureText(row+' '+w).width>352&&row){put(row);row=w;}else row+=(row?' ':'')+w;}if(row)put(row);}
+let logo=null;try{logo=await new Promise((resolve,reject)=>{const i=new Image(),timer=setTimeout(()=>reject(Error('logo')),2500);i.onload=()=>{clearTimeout(timer);resolve(i);};i.onerror=()=>{clearTimeout(timer);reject(Error('logo'));};i.src='logo.png';});}catch(e){}let lh=0,lw=0;if(logo){const k=Math.min(180/logo.width,95/logo.height);lw=logo.width*k;lh=logo.height*k;y+=lh+12;}
+line(c.nombre,25,true,true);line('CONSTANCIA DE PAGO',22,true,true);line(ok?'PAGO REGISTRADO':'REGISTRO PENDIENTE',20,true,true);line('S/ '+Number(v.monto).toFixed(2),36,true,true);y+=8;line('Fecha: '+v.fecha+' '+v.hora);line('Método: '+v.metodo);if(c.categoria){if(v.categoria&&v.categoria!=='SIN CATEGORIA')line('Categoría: '+nombreCat211(v.categoria));if(v.concepto)line('Concepto: '+v.concepto);}const ef=efectivo241(v);if(ef){line('Recibido: S/ '+ef[1]);line('Vuelto: S/ '+ef[2]);}line('Operación: '+v.id,17);if(!ok)line('Pendiente de sincronizar. No repetir el pago.',18,true);if(c.contacto)line(c.contacto,18);if(c.direccion)line(c.direccion,18);y+=12;line(c.mensaje,20,false,true);line('Sin valor tributario',17,false,true);cv.height=y+20;ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,384,cv.height);if(logo){ctx.filter='grayscale(1)';ctx.drawImage(logo,(384-lw)/2,12,lw,lh);ctx.filter='none';}ctx.fillStyle='black';ctx.textBaseline='top';for(const o of ops){ctx.font=(o.bold?'bold ':'')+o.size+'px Arial';ctx.textAlign=o.center?'center':'left';ctx.fillText(o.t,o.center?192:16,o.y);}return cv;}
+async function verTicket241(){try{const cv=await raster241(),out=elV('canvas241');out.width=cv.width;out.height=cv.height;out.getContext('2d').drawImage(cv,0,0);out.hidden=false;estado241('Vista previa térmica.');}catch(e){estado241(e.message);}}
+async function archivo241(){const id=datos241().v.id,cv=await raster241(),blob=await new Promise(r=>cv.toBlob(r,'image/png'));if(!blob)throw Error('No se pudo generar PNG');return new File([blob],'ticket-'+id+'.png',{type:'image/png'});}
+async function guardarTicket241(){try{const f=await archivo241(),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);estado241('Descarga solicitada. Puedes abrir la imagen desde iPrint.');}catch(e){estado241(e.message);}}
+async function compartirTicket241(){try{const f=await archivo241();if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Constancia de pago'});estado241('Menú de compartir finalizado.');}else{estado241('Este navegador no comparte archivos. Guarda el PNG y adjúntalo desde WhatsApp o iPrint.');}}catch(e){estado241(e.name==='AbortError'?'Compartir cancelado.':'Guarda el PNG y compártelo desde la galería: '+e.message);}}
+async function copiarTicket241(){try{const {v,ok,c}=datos241();await navigator.clipboard.writeText(textoComp24(v,ok,c));estado241('Mensaje copiado.');}catch(e){estado241(e.message);}}
+async function imprimirTicket241(){const w=window.open('','_blank');if(!w){estado241('Permite ventanas emergentes o guarda la imagen para iPrint.');return;}try{const cv=await raster241();w.document.write('<!doctype html><html><head><title>Ticket</title><style>@page{margin:0}body{margin:0;width:58mm;text-align:center}img{width:48mm;height:auto}</style></head><body></body></html>');w.document.close();const im=w.document.createElement('img');im.onload=()=>{w.focus();w.print();};im.src=cv.toDataURL('image/png');w.document.body.append(im);}catch(e){w.close();estado241(e.message);}}
+async function bluetooth241(){if(!navigator.bluetooth){estado241('Web Bluetooth no disponible. Usa Chrome Android o guarda PNG para iPrint.');return;}let d;try{const ids=[0xae30,0xff00,0xffe0,0xfff0,0x18f0,0xaf30].map(x=>BluetoothUUID.getService(x));d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:ids});estado241('Conectando a '+(d.name||'dispositivo')+'…');const g=await d.gatt.connect();const services=await g.getPrimaryServices();let report=[];for(const s of services){const cs=await s.getCharacteristics();report.push(s.uuid+'\n'+cs.filter(c=>c.properties.write||c.properties.writeWithoutResponse).map(c=>c.uuid).join('\n'));}estado241('Detectado: '+(d.name||'sin nombre')+'\nServicios BLE accesibles:\n'+(report.join('\n')||'Ninguno de los servicios consultados')+'\nEnvía captura de este resultado. Protocolo aún no verificado; no se enviaron datos de impresión. Usa PNG en iPrint.');}catch(e){estado241('Bluetooth: '+e.message+'\nPuedes imprimir el PNG desde iPrint.');}finally{if(d&&d.gatt&&d.gatt.connected)d.gatt.disconnect();}}
 </script>
 </body>
 </html>
