@@ -668,6 +668,7 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
         </div>
         <div id="fechasVentas" class="ventas-filtros" hidden><label>Desde<input type="date" id="desdeVentas" onchange="paginaVentas=1;abrirHistorial()"></label><label>Hasta<input type="date" id="hastaVentas" onchange="paginaVentas=1;abrirHistorial()"></label></div>
         <label for="filtro21">Categoría</label><select id="filtro21" onchange="paginaVentas=1;abrirHistorial()" style="width:100%;padding:10px;border-radius:8px"><option value="TODOS">Todas las categorías</option><option value="SIN CATEGORIA">Sin categoría</option><option>PRODUCTOS</option><option>SERVICIOS</option><option>ADELANTOS</option><option>OTROS</option></select>
+        <form onsubmit="event.preventDefault();buscarVentas25()" style="display:grid;gap:6px;margin:8px 0"><label for="busqueda25">Buscar cobro</label><input id="busqueda25" type="search" maxlength="200" placeholder="Monto, concepto o ID de operación" style="width:100%;box-sizing:border-box;padding:10px"/><div class="ventas-filtros"><button type="submit" class="modal-btn-secundario">Buscar</button><button type="button" class="modal-btn-secundario" onclick="elV('busqueda25').value='';buscarVentas25()">Limpiar búsqueda</button></div><label for="estado25">Estado</label><select id="estado25" onchange="paginaVentas=1;abrirHistorial()"><option value="TODOS">Todos los estados</option><option value="ACTIVO">Activos</option><option value="ANULADO">Anulados</option></select></form>
         <div id="totalVentas" class="ventas-total">—</div>
         <div id="resumenLocal" class="ventas-resumen"></div>
         <div id="graficoVentas"></div><p id="estadoHistorial" role="status"></p>
@@ -903,12 +904,13 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
         }
         function cambiarPeriodo(){elV('fechasVentas').hidden=elV('periodoVentas').value!=='personal';paginaVentas=1;abrirHistorial();}
         function moverPagina(n){paginaVentas=Math.max(1,Math.min(paginasVentas,paginaVentas+n));abrirHistorial();}
-        let ultimaConsultaVentas="", ultimaRespuestaVentas=null;
+        let ultimaConsultaVentas="", ultimaRespuestaVentas=null, busquedaAplicada25="";
+        function buscarVentas25(){busquedaAplicada25=elV("busqueda25").value.trim();paginaVentas=1;abrirHistorial();}
         async function abrirHistorial(){
           const modal=elV('modalHistorial'), lista=elV('contenedorHistorial'), resumen=elV('resumenLocal'), estado=elV('estadoHistorial');
           modal.classList.add('show');
           const [desde,hasta]=rangoVentas();
-          const clave=JSON.stringify([desde,hasta,elV('metodoVentas').value,elV('filtro21').value,paginaVentas]);
+          const clave=JSON.stringify([desde,hasta,elV('metodoVentas').value,elV('filtro21').value,paginaVentas,busquedaAplicada25,elV('estado25').value]);
           if(consultaActiva && ultimaConsultaVentas===clave)return;
           const turno=++consultaVentas;
           if(consultaActiva)consultaActiva.abort();
@@ -920,20 +922,21 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
           const controller=new AbortController();consultaActiva=controller;const timer=setTimeout(()=>controller.abort(),20000);
           try{
             if(elV('periodoVentas').value==='personal'&&(!desde||!hasta||desde>hasta))throw Error('Selecciona un rango válido');
-            const q=new URLSearchParams({accion:'ventas',v:'11',desde,hasta,metodo:elV('metodoVentas').value,categoria:elV('filtro21').value,incluirAnuladas:'SI',pagina:String(paginaVentas),t:String(Date.now())});
+            const q=new URLSearchParams({accion:'ventas',v:'11',desde,hasta,metodo:elV('metodoVentas').value,categoria:elV('filtro21').value,incluirAnuladas:'SI',buscar25:busquedaAplicada25,estado25:elV('estado25').value,pagina:String(paginaVentas),t:String(Date.now())});
             const response=await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec?"+q,{signal:controller.signal,cache:'no-store'});
             if(!response.ok)throw Error('HTTP '+response.status);const d=await response.json();
             if(d.status!=='success'||d.version!==11||!d.totales||!Array.isArray(d.ventas))throw Error(d.message||'Respuesta inválida');
             if(turno!==consultaVentas||!modal.classList.contains('show'))return;
+            if(d.busquedaVersion!==25)throw Error('Actualiza Código.gs a V25 para habilitar los filtros');
             lista.replaceChildren();resumen.replaceChildren();elV('graficoVentas').replaceChildren();ultimaRespuestaVentas=clave;
             const colores={YAPE:'#9333ea',PLIN:'#0284c7',EFECTIVO:'#15803d'}, total=Object.keys(colores).reduce((a,m)=>a+d.totales[m],0);
-            elV('totalVentas').textContent=dineroV(total);const sub=document.createElement('small');sub.textContent='TOTAL DEL PERIODO · '+d.cantidad+' cobros activos · '+(d.anuladas||0)+' anulados';elV('totalVentas').append(sub);
+            elV('totalVentas').textContent=dineroV(total);const sub=document.createElement('small');sub.textContent=(busquedaAplicada25||elV('estado25').value!=='TODOS'?'TOTAL DE RESULTADOS · ':'TOTAL DEL PERIODO · ')+d.cantidad+' cobros activos · '+(d.anuladas||0)+' anulados';elV('totalVentas').append(sub);
             const bar=document.createElement('div');bar.className='ventas-bar';const leyenda=[];
             for(const m of Object.keys(colores)){const card=document.createElement('div');card.style.background=colores[m];card.textContent=m;const val=document.createElement('strong');val.textContent=dineroV(d.totales[m]);card.append(val);resumen.append(card);const pct=total?100*d.totales[m]/total:0;const seg=document.createElement('div');seg.style.width=pct+'%';seg.style.background=colores[m];bar.append(seg);leyenda.push(m+' '+pct.toFixed(1)+'%');}
             elV('graficoVentas').textContent='Distribución de ingresos';elV('graficoVentas').append(bar,document.createTextNode(leyenda.join(' · ')));
             estado.textContent='Pendientes locales: '+cola().length+' · Actualizado: '+new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima'})+(d.omitidas?' · Filas inválidas: '+d.omitidas:'');
             for(const v of d.ventas){const fila=document.createElement('div');fila.className='historial-item';const info=document.createElement('div');info.className='info';const titulo=document.createElement('strong');titulo.textContent=v.metodo+' · '+v.fecha;const monto=document.createElement('span');monto.className='monto';monto.style.whiteSpace='nowrap';monto.textContent=dineroV(Math.round(v.monto*100));info.append(titulo);const cat=document.createElement('small');cat.style.display='block';cat.textContent=nombreCat211(v.categoria||'SIN CATEGORIA')+(v.concepto?' · '+v.concepto:'');info.append(cat);fila.append(info,monto);if(v.anulado){fila.classList.add('ventaAnulada22');const nota=document.createElement('small');nota.className='notaAnula22';nota.textContent='ANULADO · '+v.motivo;info.append(nota);monto.style.textDecoration='line-through';}else if(v.id&&v.dia===cajaFechaHoy()){const btn=document.createElement('button');btn.type='button';btn.className='btnAnula22';btn.textContent='Anular registro';btn.onclick=()=>anularVenta22(v,btn);info.append(btn);}if(!v.anulado&&v.id){const acciones=document.createElement('div');acciones.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:8px';for(const [label,print] of [['Reimprimir ticket',true],['Guardar PNG',false]]){const b=document.createElement('button');b.type='button';b.className='modal-btn-secundario';b.style.cssText='font-size:14px;padding:8px;margin:0';b.textContent=label;b.onclick=()=>reimprimir244(v,print);acciones.append(b);}info.append(acciones);}lista.append(fila);}
-            if(!d.ventas.length)lista.textContent='No hay ventas para este periodo y método.';
+            if(!d.ventas.length)lista.textContent='No hay ventas que coincidan con los filtros.';
             paginaVentas=d.pagina;paginasVentas=d.paginas;elV('paginaTxt').textContent=paginaVentas+' / '+paginasVentas;elV('prevVentas').disabled=paginaVentas<=1;elV('nextVentas').disabled=paginaVentas>=paginasVentas;
           }catch(e){if(turno===consultaVentas){estado.textContent=(e.name==='AbortError'?'Sheet tardó más de 20 segundos. Pulsa Actualizar ventas.':'No se pudo consultar: '+e.message)+(conservar?' · Datos anteriores, no actualizados.':'')+' Puedes seguir cobrando.';}}
           finally{clearTimeout(timer);if(consultaActiva===controller)consultaActiva=null;}
