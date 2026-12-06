@@ -1172,7 +1172,19 @@ let logo=null;try{logo=await new Promise((resolve,reject)=>{const i=new Image(),
 line(c.nombre,30,true,true);line('CONSTANCIA DE PAGO',27,true,true);if(datos.copia)line('COPIA / REIMPRESIÓN',25,true,true);line(ok?'PAGO REGISTRADO':'REGISTRO PENDIENTE',26,true,true);line('S/ '+Number(v.monto).toFixed(2),48,true,true);y+=8;line('Fecha: '+v.fecha+(v.hora?' '+v.hora:''));line('Método: '+v.metodo);if(v.cliente)line('Cliente: '+v.cliente);if(v.resumenAbono){line('Total cuenta: '+dineroV(v.resumenAbono.total));line('Abonado acumulado: '+dineroV(v.resumenAbono.abonado));line('Saldo pendiente: '+dineroV(v.resumenAbono.saldo));line('Saldo actualizado al emitir copia',22,false);}if(c.categoria){if(v.categoria&&v.categoria!=='SIN CATEGORIA')line('Categoría: '+nombreCat211(v.categoria));if(v.concepto)line('Concepto: '+v.concepto);}const ef=efectivo241(v);if(ef){line('Recibido: S/ '+ef[1]);line('Vuelto: S/ '+ef[2]);}line('Operación:',25);line(v.id,25);if(!ok)line('Pendiente de sincronizar. No repetir el pago.',26,true);if(c.contacto)line(c.contacto,26);if(c.direccion)line(c.direccion,26);y+=12;line('Sin valor tributario',24,true,true);line('¡Gracias por tu preferencia!',26,true,true);cv.height=y+10;ctx=cv.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,384,cv.height);if(logo){ctx.filter='grayscale(1)';ctx.drawImage(logo,(384-lw)/2,8,lw,lh);ctx.filter='none';}ctx.fillStyle='black';ctx.textBaseline='top';for(const o of ops){ctx.font=(o.bold?'900 ':'')+o.size+'px Arial';ctx.textAlign=o.center?'center':'left';ctx.fillText(o.t,o.center?192:8,o.y);ctx.lineWidth=0.25;ctx.strokeStyle="black";ctx.strokeText(o.t,o.center?192:8,o.y);}const pixels=ctx.getImageData(0,0,cv.width,cv.height);for(let i=0;i<pixels.data.length;i+=4){const d=pixels.data;const b=(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114)<155?0:255;d[i]=d[i+1]=d[i+2]=b;d[i+3]=255;}ctx.putImageData(pixels,0,0);return cv;}
 async function archivo241(datos=datos241()){const id=datos.v.id,cv=await raster241(datos),blob=await new Promise(r=>cv.toBlob(r,'image/png'));if(!blob)throw Error('No se pudo generar PNG');return new File([blob],'ticket-'+id+'.png',{type:'image/png'});}
 async function guardarTicket241(datos=datos241(),status=estado241){try{const f=await archivo241(datos),u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);status('PNG generado. Revisa las descargas.');}catch(e){status(e.message);}}
-async function imprimirTicket241(){const w=window.open('','_blank');if(!w){estado241('Permite ventanas emergentes o guarda la imagen para iPrint.');return;}try{const cv=await raster241();w.document.write('<!doctype html><html><head><title>Ticket</title><style>@page{margin:0}body{margin:0;width:58mm;text-align:center}img{display:block;width:48mm;max-width:100%;height:auto;margin:0 auto;image-rendering:pixelated}</style></head><body></body></html>');w.document.close();const im=w.document.createElement('img');im.onload=()=>{w.focus();w.print();};im.src=cv.toDataURL('image/png');w.document.body.append(im);}catch(e){w.close();estado241(e.message);}}
+async function imprimirTicket241(){const w=window.open('','_blank');if(!w){estado241('Permite ventanas emergentes o guarda la imagen para iPrint.');return;}try{const cv=await raster241();w.document.write('<!doctype html><html><head><title>Ticket</title><style>@page{margin:0}body{margin:0;width:58mm;text-align:center}img{display:block;width:48mm;max-width:100%;height:auto;margin:0 auto;image-rendering:pixelated}</style></head><body><style>
+#modalCaja .ventas-card{display:block!important;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;scroll-padding-top:80px}
+#modalCaja .ventas-card > * + *{margin-top:10px}
+#modalCaja details.c46panel{display:block!important;min-height:54px;flex-shrink:0;overflow:visible}
+#modalCaja details.c46panel > summary{display:flex!important;align-items:center;justify-content:space-between;gap:10px;min-height:54px;box-sizing:border-box;color:var(--text-dark);background:var(--card-bg);border-radius:13px;list-style:none}
+#modalCaja details.c46panel > summary::-webkit-details-marker{display:none}
+#modalCaja details.c46panel > summary::after{content:'▾';font-size:1.25rem;flex:none}
+#modalCaja details.c46panel[open] > summary::after{content:'▴'}
+#modalCaja details.c46panel:not([open]) > .c46body{display:none!important}
+#modalCaja details.c46panel[open] > .c46body{display:grid!important}
+#modalCaja .head321{position:sticky;top:0;z-index:5;background:var(--card-bg)}
+</style>
+</body></html>');w.document.close();const im=w.document.createElement('img');im.onload=()=>{w.focus();w.print();};im.src=cv.toDataURL('image/png');w.document.body.append(im);}catch(e){w.close();estado241(e.message);}}
 // V24.3: perfil experimental SC03h, protocolo 51 78, sin ESC/POS.
 let btDevice243=null,btWrite243=null,btBusy243=false;
 const btWait243=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1351,5 +1363,17 @@ async function export45(tipo){const s=snap45,t=seq45;if(!s)return;const st=elV('
 <style>
 #modalCaja .ventas-card{max-width:560px;text-align:left}#modalCaja .c46status{padding:10px 12px;border-radius:10px;background:var(--bg-color);border:1px solid var(--border-color);font-weight:700;margin:8px 0}#modalCaja .c46panel{border:1px solid var(--border-color);border-radius:14px;margin:10px 0;background:var(--card-bg);overflow:hidden}#modalCaja .c46panel summary{cursor:pointer;padding:15px;font-weight:700;font-size:1rem;list-style-position:inside}#modalCaja .c46panel[open] summary{border-bottom:1px solid var(--border-color)}#modalCaja .c46body{display:grid;gap:9px;padding:12px;margin:0;text-align:left;min-width:0}#modalCaja .c46body input,#modalCaja .c46body select,#modalCaja .c46body textarea{box-sizing:border-box;max-width:100%;min-width:0}#modalCaja #desglose153{padding:12px;border:1px solid var(--border-color);border-radius:12px;line-height:1.65;margin:10px 0}#modalCaja #arqueoDenom label{min-width:0;border:1px solid var(--border-color);border-radius:10px;padding:8px}#modalCaja #arqueoDenom small{display:block;margin-top:5px;font-size:.75rem}#modalCaja #arqueoTotal{background:#086747;color:white;border-radius:12px;padding:14px;font-weight:700}#modalCaja #arqueoDiferencia{padding:10px;border-radius:10px;background:var(--bg-color)}#modalCaja #cajaEstado{font-size:.8rem;overflow-wrap:anywhere}#modalCaja [hidden]{display:none!important}
 </style><script>function limpiar46(){if(arqueoOcupado||cierreOcupado)return;if(!confirm('¿Limpiar el conteo actual? No elimina arqueos guardados.'))return;for(const d of arqueoDenominaciones)elV('arqueo_'+d).value='';renderArqueo();}</script>
+<style>
+#modalCaja .ventas-card{display:block!important;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;scroll-padding-top:80px}
+#modalCaja .ventas-card > * + *{margin-top:10px}
+#modalCaja details.c46panel{display:block!important;min-height:54px;flex-shrink:0;overflow:visible}
+#modalCaja details.c46panel > summary{display:flex!important;align-items:center;justify-content:space-between;gap:10px;min-height:54px;box-sizing:border-box;color:var(--text-dark);background:var(--card-bg);border-radius:13px;list-style:none}
+#modalCaja details.c46panel > summary::-webkit-details-marker{display:none}
+#modalCaja details.c46panel > summary::after{content:'▾';font-size:1.25rem;flex:none}
+#modalCaja details.c46panel[open] > summary::after{content:'▴'}
+#modalCaja details.c46panel:not([open]) > .c46body{display:none!important}
+#modalCaja details.c46panel[open] > .c46body{display:grid!important}
+#modalCaja .head321{position:sticky;top:0;z-index:5;background:var(--card-bg)}
+</style>
 </body>
 </html>
