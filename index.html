@@ -982,7 +982,8 @@ body.dark-mode .monto-symbol,body.dark-mode .monto-input{color:#fff}
 
         async function enviarAlGoogleSheet(venta) {
             const controller = new AbortController();
-            const timer = setTimeout(()=>controller.abort(), 8000);
+            // V49: las operaciones administrativas pueden esperar el bloqueo de Sheet (20 s).
+            const timer = setTimeout(()=>controller.abort(), venta.accion ? 35000 : 8000);
             try {
                 const response = await fetch("https://script.google.com/macros/s/AKfycbyxkfCCiaiXhcY48J8YmaR3swww-9kQiCZ33cZI1GPL8Y1c3LOaYvey42dCA21zVubN/exec", {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body:JSON.stringify(venta), signal:controller.signal});
                 if (!response.ok) throw new Error('HTTP '+response.status);
